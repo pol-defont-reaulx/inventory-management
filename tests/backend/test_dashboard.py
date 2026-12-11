@@ -170,3 +170,54 @@ class TestDashboardEndpoints:
 
         # Allow small floating point differences
         assert abs(dashboard_data["total_inventory_value"] - expected_value) < 0.01
+
+    def test_dashboard_summary_q4_includes_december(self, client):
+        """Test that Q4-2025 dashboard summary equals the sum of Oct, Nov, and Dec 2025."""
+        q4 = client.get("/api/dashboard/summary?month=Q4-2025").json()
+        oct_data = client.get("/api/dashboard/summary?month=2025-10").json()
+        nov_data = client.get("/api/dashboard/summary?month=2025-11").json()
+        dec_data = client.get("/api/dashboard/summary?month=2025-12").json()
+
+        expected_pending = (
+            oct_data["pending_orders"]
+            + nov_data["pending_orders"]
+            + dec_data["pending_orders"]
+        )
+        expected_value = (
+            oct_data["total_orders_value"]
+            + nov_data["total_orders_value"]
+            + dec_data["total_orders_value"]
+        )
+
+        assert q4["pending_orders"] == expected_pending
+        assert abs(q4["total_orders_value"] - expected_value) < 0.01
+
+    def test_orders_q4_includes_december(self, client):
+        """Test that Q4-2025 orders endpoint includes October, November, and December orders."""
+        q4_orders = client.get("/api/orders?month=Q4-2025").json()
+        oct_orders = client.get("/api/orders?month=2025-10").json()
+        nov_orders = client.get("/api/orders?month=2025-11").json()
+        dec_orders = client.get("/api/orders?month=2025-12").json()
+
+        expected_ids = {o["id"] for o in oct_orders + nov_orders + dec_orders}
+        actual_ids = {o["id"] for o in q4_orders}
+
+        assert len(dec_orders) > 0
+        assert actual_ids == expected_ids
+
+    def test_dashboard_summary_quarters_match_monthly_sums(self, client):
+        """Test that every quarter Q1-Q4 matches the sum of its three months."""
+        quarters = {
+            "Q1-2025": ["2025-01", "2025-02", "2025-03"],
+            "Q2-2025": ["2025-04", "2025-05", "2025-06"],
+            "Q3-2025": ["2025-07", "2025-08", "2025-09"],
+            "Q4-2025": ["2025-10", "2025-11", "2025-12"],
+        }
+        for quarter, months in quarters.items():
+            q_data = client.get(f"/api/dashboard/summary?month={quarter}").json()
+            m_data = [client.get(f"/api/dashboard/summary?month={m}").json() for m in months]
+            assert q_data["pending_orders"] == sum(d["pending_orders"] for d in m_data), quarter
+            assert abs(
+                q_data["total_orders_value"] - sum(d["total_orders_value"] for d in m_data)
+            ) < 0.01, quarter
+
