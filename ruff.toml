@@ -1,0 +1,11 @@
+target-version = "py312"
+exclude = ["client", "node_modules", ".venv"]
+
+[lint]
+# Règles minimales (erreurs de syntaxe, imports, noms indéfinis) : le code existant reste vert.
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# sys.path est modifié avant l'import de l'app ; script de génération linéaire.
+"tests/backend/conftest.py" = ["E402"]
+"server/generate_data.py" = ["E402"]

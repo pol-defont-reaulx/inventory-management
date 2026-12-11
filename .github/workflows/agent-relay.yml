@@ -1,0 +1,76 @@
+name: Agent relay
+
+# Relance l'agent quand la CI d'une PR de l'agent (branche agent/*, label ai-agent) échoue.
+# Les workflows `workflow_run` ne s'exécutent que depuis la branche par défaut.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  relay:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'agent/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find PR and check label
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          pr="$PR_FROM_EVENT"
+          if [ -z "$pr" ]; then
+            pr=$(gh api "repos/$REPO/pulls?state=open&head=$HEAD_OWNER:$HEAD_BRANCH" --jq '.[0].number // empty')
+          fi
+          if [ -z "$pr" ]; then echo "No open PR for $HEAD_BRANCH: nothing to do"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if gh api "repos/$REPO/issues/$pr" --jq '.labels[].name' | grep -qx 'ai-agent'; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "number=$pr" >> "$GITHUB_OUTPUT"
+          else
+            echo "PR #$pr has no ai-agent label: nothing to do"; echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud (OIDC)
+        if: steps.pr.outputs.go == 'true'
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_RELAY_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.CI_RELAY_URL }}
+          id_token_include_email: true
+
+      - name: Notify ci-relay
+        if: steps.pr.outputs.go == 'true'
+        env:
+          ID_TOKEN: ${{ steps.auth.outputs.id_token }}
+          RELAY_URL: ${{ vars.CI_RELAY_URL }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+        run: |
+          set -euo pipefail
+          body=$(jq -n --arg repo "$REPO" --argjson pr "$PR_NUMBER" --arg branch "$BRANCH" \
+            --arg sha "$HEAD_SHA" --argjson run "$RUN_ID" --arg url "$RUN_URL" --arg wf "$WORKFLOW" \
+            '{repo:$repo, pr_number:$pr, branch:$branch, head_sha:$sha, run_id:$run, run_url:$url, workflow:$wf}')
+          code=$(curl -sS -o /tmp/relay.json -w '%{http_code}' -X POST "$RELAY_URL/ci-failed" \
+            -H "Authorization: Bearer $ID_TOKEN" -H 'Content-Type: application/json' -d "$body")
+          echo "ci-relay HTTP $code"; cat /tmp/relay.json; echo
+          [ "$code" = "200" ]
