@@ -2,6 +2,8 @@
 Tests for inventory API endpoints.
 """
 
+import main as server_main
+
 
 class TestInventoryEndpoints:
     """Test suite for inventory-related endpoints."""
@@ -169,8 +171,6 @@ class TestInventoryEndpoints:
 
     def test_get_inventory_low_stock_boundary_equal(self, client, monkeypatch):
         """Test item with quantity_on_hand == reorder_point is included when low_stock=true."""
-        import main as server_main
-
         sample_items = [
             {
                 "id": "eq-1",
