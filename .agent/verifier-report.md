@@ -1,102 +1,92 @@
 VERDICT: OK
 
 ## Summary
-Verified `agent/low-stock-filter` at commit `892a5ef0e54cb6c25d7058e17bd67c4a586f1d59` against `origin/main` (`8301fe2`).
-All 45 backend tests pass (40 on `main` + 5 new tests), `ruff check server tests` and `npm run build` pass, live `curl` checks confirm CA1–CA5, and the Playwright E2E scenario confirms CA6 and neighboring page rendering.
-Mutation check (`<=` -> `<` in `server/main.py`) and RED reproduction on `origin/main` both failed as expected.
+Verified commit `bc844f972302f0e487bfb4590e6d115181e18f92` on branch `agent/low-stock-filter` against `origin/main` (`41e9197`).
+The client-side `filteredItems` computed property in `client/src/views/Inventory.vue` now filters by `getStockStatusKey(item) === 'lowStock'` when `lowStockOnly.value` is true.
+All 50 backend tests, `ruff` lint, `npm run build`, 3 consecutive Playwright E2E runs, neighbouring page smoke checks, RED reproduction on `origin/main`, and a local mutation check passed.
 
 ## Acceptance criteria
 | CA | Status (verified/failed/not verifiable) | Evidence |
 |---|---|---|
-| CA1 | verified | `test_get_inventory_low_stock_true` passed; `curl .../api/inventory?low_stock=true` -> `HTTP 200 count= 4 all_low= True` |
-| CA2 | verified | `test_get_inventory_low_stock_false` passed; `curl` default & `low_stock=false` -> `HTTP 200 count= 32` |
-| CA3 | verified | `test_get_inventory_low_stock_boundary_equal` passed; mutation check (`<=` -> `<`) failed it (`assert [] == ['eq-1']`) |
-| CA4 | verified | `test_get_inventory_low_stock_combined_filters` passed; `curl ...?low_stock=true&warehouse=Tokyo&category=Actuators` -> `HTTP 200 count= 2 valid= True` |
-| CA5 | verified | `test_get_inventory_low_stock_invalid_value` passed; `curl ...?low_stock=invalid` -> `HTTP 422` |
-| CA6 | verified | Playwright E2E (`node /tmp/verify/e2e.mjs`) -> `RESULT: PASS` (toggle visible/unchecked 32 rows -> checked `low_stock=true` 200, 4 rows `qty <= reorder_point`, `LOW STOCK` -> unchecked 200, 32 rows) |
+| CA1 | verified | `.agent/e2e/low-stock-filter.mjs` passed 3/3 runs (`4` Low Stock rows on real API; `1` Low Stock row on intercepted mixed-status payload); failed on `origin/main` and when mutated. |
+| CA2 | verified | `.agent/e2e/low-stock-filter.mjs` step 3 restored all 32 rows when toggled OFF; `/tmp/verify/smoke-and-filters.mjs` confirmed all 3 status badges and search filter/clear work when OFF. |
 
 ## Findings
 - none
 
 ## Evidence
-### Git pin & diff check
-Command: `git checkout agent/low-stock-filter && git rev-parse HEAD`
+### Git pin & diff
+Command: `git checkout agent/low-stock-filter && git rev-parse HEAD && git diff origin/main --stat`
 Exit code: 0
 Output (excerpt):
 ```
-892a5ef0e54cb6c25d7058e17bd67c4a586f1d59
+bc844f972302f0e487bfb4590e6d115181e18f92
+[...]
+ client/src/views/Inventory.vue | 7 +-
+ 9 files changed, 179 insertions(+), 55 deletions(-)
 ```
 
-### Baseline on main
-Command: `cd /tmp/verify/base/tests && /tmp/verify/venv/bin/python -m pytest -q`
+### Backend tests, lint, and client build (branch)
+Command: `/tmp/verify/venv/bin/python -m pytest -q && cd /tmp/verify/repo && /tmp/verify/venv/bin/ruff check server tests && cd /tmp/verify/repo/client && npm run build`
 Exit code: 0
 Output (excerpt):
 ```
-40 passed in 0.37s
-```
-
-### Full test suite on branch & determinism (3x)
-Command: `cd /tmp/verify/repo/tests && /tmp/verify/venv/bin/python -m pytest -q`
-Exit code: 0
-Output (excerpt):
-```
-45 passed in 0.48s
-```
-3x new tests (`pytest -v backend/test_inventory.py -k "low_stock"`): `5 passed, 10 deselected in 0.06s` on all 3 runs.
-
-### Lint & front-end build
-Command: `/tmp/verify/venv/bin/ruff check server tests && (cd client && npm run build)`
-Exit code: 0
-Output (excerpt):
-```
+============================== 50 passed in 0.59s ==============================
 All checks passed!
+[...]
 ✓ 123 modules transformed.
-✓ built in 574ms
+✓ built in 550ms
 ```
 
-### RED reproduction on origin/main & mutation check
-Command (RED on main): `cp /tmp/verify/repo/tests/backend/test_inventory.py /tmp/verify/base/tests/backend/test_inventory.py && (cd /tmp/verify/base/tests && /tmp/verify/venv/bin/python -m pytest -q backend/test_inventory.py)`
-Exit code: 1
-Output (excerpt):
-```
-4 failed, 11 passed in 0.24s
-```
-Command (mutation `<=` -> `<` in `server/main.py`): `sed -i 's/item\["quantity_on_hand"\] <= item\["reorder_point"\]/item["quantity_on_hand"] < item["reorder_point"]/' server/main.py && (cd tests && /tmp/verify/venv/bin/python -m pytest -q backend/test_inventory.py)`
-Exit code: 1
-Output (excerpt):
-```
-FAILED backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_boundary_equal
-1 failed, 14 passed in 0.18s
-```
-
-### Live API curl checks
-Command: `curl -s -w "\nHTTP %{http_code}\n" "http://127.0.0.1:8001/api/inventory?low_stock=..."`
+### Playwright E2E scenario (3 deterministic runs)
+Command: `EVIDENCE_DIR=/tmp/verify/evidence NODE_OPTIONS="" NODE_PATH=/tmp/pw/node_modules node .agent/e2e/low-stock-filter.mjs`
 Exit code: 0
-Output (excerpt):
+Output (excerpt, identical across runs 1-3):
 ```
-HTTP 200 count= 4 all_low= True
-default: HTTP 200 count= 32
-false: HTTP 200 count= 32
-HTTP 200 count= 2 valid= True
-{"detail":[{"type":"bool_parsing","loc":["query","low_stock"],"msg":"Input should be a valid boolean, unable to interpret input","input":"invalid"}]}
-HTTP 422
-```
-
-### E2E Playwright & app stop
-Command: `node /tmp/verify/e2e.mjs` (with `app.sh start` / `app.sh stop`)
-Exit code: 0
-Output (excerpt):
-```
-backend  UP   http=200 port=8001
-frontend UP   http=200 port=3000
-PASS open inventory page  [/tmp/verify/evidence/e2e-01-open-inventory-page.png]
-PASS enable low stock only toggle  [/tmp/verify/evidence/e2e-02-enable-low-stock-only-toggle.png]
-PASS disable low stock only toggle  [/tmp/verify/evidence/e2e-03-disable-low-stock-only-toggle.png]
-PASS smoke neighbouring pages  [/tmp/verify/evidence/e2e-04-smoke-neighbouring-pages.png]
+  ok   initial inventory has 32 rows (got 32)
+PASS open inventory page  [/tmp/verify/evidence/low-stock-filter-01-open-inventory-page.png]
+  ok   4 rows visible (got 4)
+  ok   all badges are Low Stock (got ["Low Stock","Low Stock","Low Stock","Low Stock"])
+PASS toggle low stock only ON (real API)  [/tmp/verify/evidence/low-stock-filter-02-toggle-low-stock-only-on-real-api-.png]
+  ok   all 32 rows restored (got 32)
+PASS toggle low stock only OFF (real API)  [/tmp/verify/evidence/low-stock-filter-03-toggle-low-stock-only-off-real-api-.png]
+  ok   only 1 low-stock row visible even if API returns mixed statuses (got 1)
+  ok   no Adequate or In Stock visible (got ["Low Stock"])
+PASS toggle low stock only ON with mixed-status API payload (client-side guard)  [/tmp/verify/evidence/low-stock-filter-04-toggle-low-stock-only-on-with-mixed-status-api-payload-client-side-guard-.png]
   ok   no uncaught page errors 
   ok   no HTTP>=500 from /api 
 RESULT: PASS
-stopped
+```
+
+### CA2 search/status & neighbouring UI smoke
+Command: `NODE_OPTIONS="" NODE_PATH=/tmp/pw/node_modules node /tmp/verify/smoke-and-filters.mjs`
+Exit code: 0
+Output (excerpt):
+```
+  ok   CA2 initial count is 32 (got 32)
+  ok   CA2 all 3 statuses shown when OFF (got ["Low Stock","Adequate","In Stock"])
+  ok   CA2 search filter narrows rows (got 5)
+  ok   CA2 clearing search restores 32 rows (got 32)
+  ok   Dashboard (/) renders content
+  ok   Orders (/orders) renders rows (got 250)
+SMOKE_AND_CA2: PASS
+```
+
+### Mutation check & RED on origin/main
+Command: `sed -i "s/getStockStatusKey(item) === 'lowStock'/true/" client/src/views/Inventory.vue && NODE_OPTIONS="" NODE_PATH=/tmp/pw/node_modules node .agent/e2e/low-stock-filter.mjs` (and same scenario run against `/tmp/verify/base` on `origin/main`)
+Exit code: 1 (both)
+Output (excerpt):
+```
+  FAIL only 1 low-stock row visible even if API returns mixed statuses (got 3)
+  FAIL no Adequate or In Stock visible (got ["Low Stock","Adequate","In Stock"])
+RESULT: FAIL (2 failed checks)
+```
+
+### Server cleanup
+Command: `bash /.agents/skills/shared/run-app/scripts/app.sh status`
+Exit code: 0
+Output (excerpt):
+```
 backend  DOWN http=000000 port=8001
 frontend DOWN http=000000 port=3000
 ```
