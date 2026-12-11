@@ -139,9 +139,14 @@ export default {
       }
     }
 
-    // Computed property to filter items by search query and sort by stock status
+    // Computed property to filter items by low stock, search query, and sort by stock status
     const filteredItems = computed(() => {
       let filtered = items.value
+
+      // Enforce low-stock-only filter on the client side as well
+      if (lowStockOnly.value) {
+        filtered = filtered.filter(item => getStockStatusKey(item) === 'lowStock')
+      }
 
       // Apply search filter if query exists
       if (searchQuery.value.trim()) {
