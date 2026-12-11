@@ -83,6 +83,7 @@ export default {
     totalItems: '総品目数',
     totalValue: '総価値',
     lowStockItems: '在庫僅少品目',
+    lowStockOnly: '在庫僅少のみ',
     warehouses: '倉庫',
     table: {
       sku: 'SKU',

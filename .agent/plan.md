@@ -1,38 +1,46 @@
-# Plan: Include December in Q4-2025 quarter filter
-
-Situation: bugfix
-Request: Bug: the dashboard summary for the fourth quarter looks too low. When I select "Q4-2025" as the period (GET /api/dashboard/summary?month=Q4-2025), the pending orders count and the total orders value do not include the orders placed in December, while selecting "2025-12" alone shows them. Steps to reproduce: 1) open the dashboard or call /api/dashboard/summary?month=Q4-2025; 2) compare with /api/dashboard/summary?month=2025-10, ?month=2025-11 and ?month=2025-12 added together. Expected: the Q4-2025 totals equal the sum of October, November and December. Actual: December is missing from the Q4-2025 totals. Please fix and open a PR.
+# Plan: Low Stock Filter for Inventory
+Situation: feature
+Request: Add a "low stock" filter: the API endpoint listing inventory items must accept an optional `low_stock=true` query parameter returning only items whose quantity is at or below their reorder threshold (define a sensible threshold field if none exists, with fictitious data), and the inventory page in the UI must get a "Low stock only" toggle using it. Open a pull request when done.
 
 ## Context
-- `server/main.py` defines `QUARTER_MAP` (lines 10-15) used by `filter_by_month(items, month)` (lines 17-31), which is called by both `GET /api/orders` and `GET /api/dashboard/summary`.
-- Currently `QUARTER_MAP['Q4-2025']` is `['2025-10', '2025-11']`, omitting `'2025-12'`.
-- Observed: `GET /api/dashboard/summary?month=Q4-2025` returns `pending_orders` and `total_orders_value` covering only October and November 2025, excluding December 2025 orders.
-- Expected: `Q4-2025` includes `2025-10`, `2025-11`, and `2025-12`, so `GET /api/dashboard/summary?month=Q4-2025` equals the sum of those three months.
-- Root cause: `'2025-12'` is missing from `QUARTER_MAP['Q4-2025']` in `server/main.py`.
+- `server/main.py` defines `InventoryItem` with `quantity_on_hand: int` and `reorder_point: int`, and `GET /api/inventory` currently accepts `warehouse` and `category` query parameters.
+- `server/data/inventory.json` already contains 32 fictitious inventory items with `quantity_on_hand` and `reorder_point` (4 items are at or below `reorder_point`).
+- `client/src/api.js` implements `api.getInventory(filters)` and `client/src/views/Inventory.vue` renders the inventory table with search and global `warehouse`/`category` filters.
+- `client/src/locales/en.js` and `client/src/locales/ja.js` provide UI translations.
 
 ## Acceptance criteria
-- CA1: `GET /api/dashboard/summary?month=Q4-2025` returns `pending_orders` equal to the sum of `pending_orders` for `2025-10`, `2025-11`, and `2025-12`, and `total_orders_value` equal (within floating point tolerance `< 0.01`) to the sum of `total_orders_value` for `2025-10`, `2025-11`, and `2025-12`.
-- CA2: `GET /api/orders?month=Q4-2025` returns the exact set of orders from `2025-10`, `2025-11`, and `2025-12` (including December orders).
-- CA3: Existing quarter filters (`Q1-2025`, `Q2-2025`, `Q3-2025`), single-month filters (`2025-12`, etc.), and unfiltered dashboard/orders endpoints remain unchanged.
+- CA1 (API happy path): `GET /api/inventory?low_stock=true` returns HTTP 200 and only inventory items where `quantity_on_hand <= reorder_point`.
+- CA2 (API default & false): `GET /api/inventory` and `GET /api/inventory?low_stock=false` return HTTP 200 with all inventory items (unfiltered by stock level).
+- CA3 (API boundary equality): An item with `quantity_on_hand == reorder_point` is included when `low_stock=true`.
+- CA4 (API combined filters): `GET /api/inventory?low_stock=true&warehouse=Tokyo&category=Actuators` returns HTTP 200 with only items matching all three criteria.
+- CA5 (API invalid value): `GET /api/inventory?low_stock=invalid` returns HTTP 422 (FastAPI boolean validation error).
+- CA6 (UI toggle): On the Inventory page, a "Low stock only" toggle is visible; enabling it triggers `GET /api/inventory?low_stock=true` and displays only low-stock items (matching `quantity_on_hand <= reorder_point`), and disabling it restores all items.
 
 ## Out of scope
-- Frontend `client/` files (no changes needed; `FilterBar.vue` only lists individual months).
-- `GET /api/reports/quarterly` (already includes `'2025-12'` in `Q4-2025`).
+- Adding `low_stock` query parameter to `/api/orders` or `/api/dashboard/summary`.
+- Modifying `server/data/inventory.json` schema (existing `reorder_point` field already serves as the reorder threshold).
 
 ## Design / files to touch
-- `server/main.py`: add `'2025-12'` to `QUARTER_MAP['Q4-2025']`.
-- `tests/backend/test_dashboard.py`: add regression tests for `Q4-2025` dashboard summary (and orders) matching Oct + Nov + Dec.
+- `server/main.py`: Add `low_stock: Optional[bool] = None` parameter to `get_inventory()` and filter `quantity_on_hand <= reorder_point` when `low_stock` is `True`.
+- `tests/backend/test_inventory.py`: Add API tests covering CA1–CA5.
+- `client/src/api.js`: Pass `low_stock=true` query param in `api.getInventory(filters)` when `filters.low_stock` is truthy.
+- `client/src/views/Inventory.vue`: Add `lowStockOnly` ref, "Low stock only" toggle control in `.card-header`, and watch `lowStockOnly` to reload inventory via `api.getInventory`.
+- `client/src/locales/en.js`, `client/src/locales/ja.js`: Add `inventory.lowStockOnly` translation key.
+- `README.md`: Document `low_stock` query param on `GET /api/inventory` if appropriate.
 
 ## Test plan
 | CA | Test (file::name) | Level (unit/API/e2e) |
 |---|---|---|
-| CA1 | `tests/backend/test_dashboard.py::TestDashboardEndpoints::test_dashboard_summary_q4_includes_december` | API |
-| CA2 | `tests/backend/test_dashboard.py::TestDashboardEndpoints::test_orders_q4_includes_december` | API |
-| CA3 | `tests/backend/test_dashboard.py::TestDashboardEndpoints::test_dashboard_summary_quarters_match_monthly_sums` | API |
+| CA1 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_true` | API |
+| CA2 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_false` | API |
+| CA3 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_boundary_equal` | API |
+| CA4 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_combined_filters` | API |
+| CA5 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_invalid_value` | API |
+| CA6 | `/tmp/e2e-low-stock.mjs` (Playwright against `http://localhost:3000`) | e2e |
 
 ## E2E needed?
-no — backend API bugfix only; `client/` is not touched.
+yes (client/ changes) — scenario: Open `http://localhost:3000`, navigate to Inventory view, verify initial SKU count > low-stock count, toggle "Low stock only" on, verify network request includes `low_stock=true` and only low-stock rows are shown, capture screenshot, toggle off and verify full list returns.
 
 ## Risks and assumptions
-- Assumption: `total_orders_value` and `pending_orders` are purely additive across disjoint months (`2025-10`, `2025-11`, `2025-12`) because each order has a single `order_date`.
-- Risk: `total_inventory_value` and `low_stock_items` are not month-filtered (they reflect current inventory), so only `pending_orders` and `total_orders_value` are summed across months.
+- Assumption: `reorder_point` in `server/data/inventory.json` is the intended reorder threshold field, and `quantity_on_hand <= reorder_point` ("at or below") is consistent with the existing `get_dashboard_summary` and `Inventory.vue` `lowStock` status logic.
+- Assumption: Sending `low_stock=true` only when toggled on (and omitting when off) keeps existing callers backward-compatible.

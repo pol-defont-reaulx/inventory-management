@@ -1,18 +1,19 @@
 # TDD Log
 
-## CA1 test_dashboard_summary_q4_includes_december
-RED   cmd: cd tests && python -m pytest -q backend/test_dashboard.py::TestDashboardEndpoints::test_dashboard_summary_q4_includes_december
-      out: E assert 23 == 32 (1 failed)
+## CA1-CA5 Backend low_stock filter (`tests/backend/test_inventory.py`)
 
-## CA2 test_orders_q4_includes_december
-RED   cmd: cd tests && python -m pytest -q backend/test_dashboard.py::TestDashboardEndpoints::test_orders_q4_includes_december
-      out: AssertionError: assert {'100', '101', ...} == {'100', '101', ...} (Extra items in the right set: December order IDs) (1 failed)
+RED   cmd: `cd tests && python -m pytest -q backend/test_inventory.py`
+      out:
+```
+backend/test_inventory.py ..........F.FFF                                [100%]
+FAILED backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_true - AssertionError: assert 32 < 32
+FAILED backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_boundary_equal - AssertionError: assert ['eq-1', 'above-1'] == ['eq-1']
+FAILED backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_combined_filters - AssertionError: assert 55 <= 40
+FAILED backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_invalid_value - AssertionError: assert 200 == 422
+4 failed, 11 passed in 0.22s
+```
 
-## CA3 test_dashboard_summary_quarters_match_monthly_sums
-RED   cmd: cd tests && python -m pytest -q backend/test_dashboard.py::TestDashboardEndpoints::test_dashboard_summary_quarters_match_monthly_sums
-      out: AssertionError: Q4-2025 / E assert 23 == 32 (1 failed)
-
-GREEN cmd: cd tests && python -m pytest -q backend/test_dashboard.py -k "q4 or quarters"
-      out: 3 passed, 13 deselected in 0.11s
-FULL  cmd: cd tests && python -m pytest -q
-      out: 43 passed in 0.39s
+GREEN cmd: `cd tests && python -m pytest -q backend/test_inventory.py`
+      out: `15 passed in 0.14s`
+FULL  cmd: `cd tests && python -m pytest -q`
+      out: `45 passed in 0.35s`

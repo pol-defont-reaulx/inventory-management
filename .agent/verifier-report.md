@@ -1,93 +1,102 @@
 VERDICT: OK
 
 ## Summary
-Verified `agent/q4-summary-december` at commit `c328600652116ed16f3224b496a4434d5306737b` against `origin/main` (`b6aaea5`). Adding `'2025-12'` to `QUARTER_MAP['Q4-2025']` in `server/main.py` resolves the missing December orders in `/api/dashboard/summary` and `/api/orders`. All 43 backend tests (40 baseline + 3 new regression tests), `ruff check`, `npm run build`, live API `curl` checks, and the mutation check passed with no regressions or hygiene issues.
+Verified `agent/low-stock-filter` at commit `892a5ef0e54cb6c25d7058e17bd67c4a586f1d59` against `origin/main` (`8301fe2`).
+All 45 backend tests pass (40 on `main` + 5 new tests), `ruff check server tests` and `npm run build` pass, live `curl` checks confirm CA1–CA5, and the Playwright E2E scenario confirms CA6 and neighboring page rendering.
+Mutation check (`<=` -> `<` in `server/main.py`) and RED reproduction on `origin/main` both failed as expected.
 
 ## Acceptance criteria
 | CA | Status (verified/failed/not verifiable) | Evidence |
 |---|---|---|
-| CA1 | verified | `test_dashboard_summary_q4_includes_december` passed; live `curl` confirms `Q4-2025` `pending_orders=32` (`4+19+9`) and `total_orders_value=10616129.04` (`2714614.17+2668438.93+5233075.94`) |
-| CA2 | verified | `test_orders_q4_includes_december` passed; live `curl` confirms `Q4-2025` returns 62 orders including all 17 from `2025-12` |
-| CA3 | verified | `test_dashboard_summary_quarters_match_monthly_sums` and all 40 baseline tests passed; `Q1`–`Q3` and single-month filters unchanged |
+| CA1 | verified | `test_get_inventory_low_stock_true` passed; `curl .../api/inventory?low_stock=true` -> `HTTP 200 count= 4 all_low= True` |
+| CA2 | verified | `test_get_inventory_low_stock_false` passed; `curl` default & `low_stock=false` -> `HTTP 200 count= 32` |
+| CA3 | verified | `test_get_inventory_low_stock_boundary_equal` passed; mutation check (`<=` -> `<`) failed it (`assert [] == ['eq-1']`) |
+| CA4 | verified | `test_get_inventory_low_stock_combined_filters` passed; `curl ...?low_stock=true&warehouse=Tokyo&category=Actuators` -> `HTTP 200 count= 2 valid= True` |
+| CA5 | verified | `test_get_inventory_low_stock_invalid_value` passed; `curl ...?low_stock=invalid` -> `HTTP 422` |
+| CA6 | verified | Playwright E2E (`node /tmp/verify/e2e.mjs`) -> `RESULT: PASS` (toggle visible/unchecked 32 rows -> checked `low_stock=true` 200, 4 rows `qty <= reorder_point`, `LOW STOCK` -> unchecked 200, 32 rows) |
 
 ## Findings
 - none
 
 ## Evidence
-
-### Pin commit & diff
-Command: `git checkout agent/q4-summary-december && git rev-parse HEAD && git log --oneline origin/main..HEAD`
+### Git pin & diff check
+Command: `git checkout agent/low-stock-filter && git rev-parse HEAD`
 Exit code: 0
 Output (excerpt):
 ```
-c328600652116ed16f3224b496a4434d5306737b
-c328600 fix: include 2025-12 in Q4-2025 quarter filter
-93ed8e5 docs: add plan
+892a5ef0e54cb6c25d7058e17bd67c4a586f1d59
 ```
 
-### Baseline on main vs branch full test suite
+### Baseline on main
 Command: `cd /tmp/verify/base/tests && /tmp/verify/venv/bin/python -m pytest -q`
 Exit code: 0
 Output (excerpt):
 ```
-collected 40 items
-[...]
-40 passed in 0.41s
+40 passed in 0.37s
 ```
 
+### Full test suite on branch & determinism (3x)
 Command: `cd /tmp/verify/repo/tests && /tmp/verify/venv/bin/python -m pytest -q`
 Exit code: 0
 Output (excerpt):
 ```
-collected 43 items
-[...]
-43 passed in 0.56s
+45 passed in 0.48s
 ```
+3x new tests (`pytest -v backend/test_inventory.py -k "low_stock"`): `5 passed, 10 deselected in 0.06s` on all 3 runs.
 
-### Mutation check (revert server/main.py to origin/main, then restore HEAD)
-Command: `git checkout origin/main -- server/main.py && cd tests && /tmp/verify/venv/bin/python -m pytest -q backend/test_dashboard.py -k "q4 or quarters"`
-Exit code: 1
-Output (excerpt):
-```
-FAILED backend/test_dashboard.py::TestDashboardEndpoints::test_dashboard_summary_q4_includes_december
-FAILED backend/test_dashboard.py::TestDashboardEndpoints::test_orders_q4_includes_december
-FAILED backend/test_dashboard.py::TestDashboardEndpoints::test_dashboard_summary_quarters_match_monthly_sums
-3 failed, 13 deselected in 0.15s
-```
-
-Command: `git checkout HEAD -- server/main.py && cd tests && /tmp/verify/venv/bin/python -m pytest -q backend/test_dashboard.py -k "q4 or quarters"`
-Exit code: 0
-Output (excerpt):
-```
-backend/test_dashboard.py ...                                            [100%]
-3 passed, 13 deselected in 0.10s
-```
-
-### Live API check (uvicorn on 127.0.0.1:8001)
-Command: `curl -s http://127.0.0.1:8001/api/dashboard/summary?month=Q4-2025` (and `2025-10`, `2025-11`, `2025-12`)
-Exit code: 0
-Output (excerpt):
-```
-Q4-2025: {'total_inventory_value': 439073.6, 'low_stock_items': 4, 'pending_orders': 32, 'total_backlog_items': 4, 'total_orders_value': 10616129.04}
-2025-10: {'total_inventory_value': 439073.6, 'low_stock_items': 4, 'pending_orders': 4, 'total_backlog_items': 4, 'total_orders_value': 2714614.17}
-2025-11: {'total_inventory_value': 439073.6, 'low_stock_items': 4, 'pending_orders': 19, 'total_backlog_items': 4, 'total_orders_value': 2668438.93}
-2025-12: {'total_inventory_value': 439073.6, 'low_stock_items': 4, 'pending_orders': 9, 'total_backlog_items': 4, 'total_orders_value': 5233075.94}
-Q4 orders count: 62
-2025-12 orders count: 17
-```
-
-### Lint and frontend build
-Command: `/tmp/verify/venv/bin/ruff check server tests`
+### Lint & front-end build
+Command: `/tmp/verify/venv/bin/ruff check server tests && (cd client && npm run build)`
 Exit code: 0
 Output (excerpt):
 ```
 All checks passed!
+✓ 123 modules transformed.
+✓ built in 574ms
 ```
 
-Command: `cd client && npm run build`
+### RED reproduction on origin/main & mutation check
+Command (RED on main): `cp /tmp/verify/repo/tests/backend/test_inventory.py /tmp/verify/base/tests/backend/test_inventory.py && (cd /tmp/verify/base/tests && /tmp/verify/venv/bin/python -m pytest -q backend/test_inventory.py)`
+Exit code: 1
+Output (excerpt):
+```
+4 failed, 11 passed in 0.24s
+```
+Command (mutation `<=` -> `<` in `server/main.py`): `sed -i 's/item\["quantity_on_hand"\] <= item\["reorder_point"\]/item["quantity_on_hand"] < item["reorder_point"]/' server/main.py && (cd tests && /tmp/verify/venv/bin/python -m pytest -q backend/test_inventory.py)`
+Exit code: 1
+Output (excerpt):
+```
+FAILED backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_boundary_equal
+1 failed, 14 passed in 0.18s
+```
+
+### Live API curl checks
+Command: `curl -s -w "\nHTTP %{http_code}\n" "http://127.0.0.1:8001/api/inventory?low_stock=..."`
 Exit code: 0
 Output (excerpt):
 ```
-✓ 123 modules transformed.
-✓ built in 607ms
+HTTP 200 count= 4 all_low= True
+default: HTTP 200 count= 32
+false: HTTP 200 count= 32
+HTTP 200 count= 2 valid= True
+{"detail":[{"type":"bool_parsing","loc":["query","low_stock"],"msg":"Input should be a valid boolean, unable to interpret input","input":"invalid"}]}
+HTTP 422
+```
+
+### E2E Playwright & app stop
+Command: `node /tmp/verify/e2e.mjs` (with `app.sh start` / `app.sh stop`)
+Exit code: 0
+Output (excerpt):
+```
+backend  UP   http=200 port=8001
+frontend UP   http=200 port=3000
+PASS open inventory page  [/tmp/verify/evidence/e2e-01-open-inventory-page.png]
+PASS enable low stock only toggle  [/tmp/verify/evidence/e2e-02-enable-low-stock-only-toggle.png]
+PASS disable low stock only toggle  [/tmp/verify/evidence/e2e-03-disable-low-stock-only-toggle.png]
+PASS smoke neighbouring pages  [/tmp/verify/evidence/e2e-04-smoke-neighbouring-pages.png]
+  ok   no uncaught page errors 
+  ok   no HTTP>=500 from /api 
+RESULT: PASS
+stopped
+backend  DOWN http=000000 port=8001
+frontend DOWN http=000000 port=3000
 ```

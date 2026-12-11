@@ -50,7 +50,7 @@ npm run dev
 
 All endpoints support optional filtering via query params: `warehouse`, `category`, `status`, `month`
 
-- `GET /api/inventory` - Inventory items
+- `GET /api/inventory` - Inventory items (supports optional `warehouse`, `category`, `low_stock=true`)
 - `GET /api/orders` - Orders
 - `GET /api/demand` - Demand forecasts
 - `GET /api/backlog` - Backlog items

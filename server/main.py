@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from pydantic import BaseModel
@@ -127,11 +127,23 @@ def root():
 
 @app.get("/api/inventory", response_model=List[InventoryItem])
 def get_inventory(
+    response: Response,
     warehouse: Optional[str] = None,
-    category: Optional[str] = None
+    category: Optional[str] = None,
+    low_stock: Optional[bool] = None
 ):
     """Get all inventory items with optional filtering"""
-    return apply_filters(inventory_items, warehouse, category)
+    filtered = apply_filters(inventory_items, warehouse, category)
+    if low_stock:
+        filtered = sorted(
+            (
+                item for item in filtered
+                if item["quantity_on_hand"] <= item["reorder_point"]
+            ),
+            key=lambda item: item["quantity_on_hand"],
+        )
+    response.headers["X-Total-Count"] = str(len(filtered))
+    return filtered
 
 @app.get("/api/inventory/{item_id}", response_model=InventoryItem)
 def get_inventory_item(item_id: str):

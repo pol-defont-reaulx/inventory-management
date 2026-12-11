@@ -83,6 +83,7 @@ export default {
     totalItems: 'Total Items',
     totalValue: 'Total Value',
     lowStockItems: 'Low Stock Items',
+    lowStockOnly: 'Low stock only',
     warehouses: 'Warehouses',
     table: {
       sku: 'SKU',

@@ -2,6 +2,8 @@
 Tests for inventory API endpoints.
 """
 
+import main as server_main
+
 
 class TestInventoryEndpoints:
     """Test suite for inventory-related endpoints."""
@@ -141,3 +143,81 @@ class TestInventoryEndpoints:
         # All items should be Power Supplies
         for item in data:
             assert item["category"].lower() == "power supplies"
+
+    def test_get_inventory_low_stock_true(self, client):
+        """Test filtering inventory by low_stock=true returns only items at or below reorder_point."""
+        all_response = client.get("/api/inventory")
+        assert all_response.status_code == 200
+        all_items = all_response.json()
+
+        response = client.get("/api/inventory?low_stock=true")
+        assert response.status_code == 200
+
+        data = response.json()
+        assert isinstance(data, list)
+        assert len(data) > 0
+        assert len(data) < len(all_items)
+        for item in data:
+            assert item["quantity_on_hand"] <= item["reorder_point"]
+
+    def test_get_inventory_low_stock_false(self, client):
+        """Test low_stock=false returns all inventory items."""
+        all_response = client.get("/api/inventory")
+        response = client.get("/api/inventory?low_stock=false")
+
+        assert all_response.status_code == 200
+        assert response.status_code == 200
+        assert len(response.json()) == len(all_response.json())
+
+    def test_get_inventory_low_stock_boundary_equal(self, client, monkeypatch):
+        """Test item with quantity_on_hand == reorder_point is included when low_stock=true."""
+        sample_items = [
+            {
+                "id": "eq-1",
+                "sku": "EQ-001",
+                "name": "Exact Threshold Item",
+                "category": "Sensors",
+                "warehouse": "Tokyo",
+                "quantity_on_hand": 50,
+                "reorder_point": 50,
+                "unit_cost": 10.0,
+                "location": "Warehouse C-01",
+                "last_updated": "2025-09-30T10:00:00",
+            },
+            {
+                "id": "above-1",
+                "sku": "ABV-001",
+                "name": "Above Threshold Item",
+                "category": "Sensors",
+                "warehouse": "Tokyo",
+                "quantity_on_hand": 51,
+                "reorder_point": 50,
+                "unit_cost": 10.0,
+                "location": "Warehouse C-02",
+                "last_updated": "2025-09-30T10:00:00",
+            },
+        ]
+        monkeypatch.setattr(server_main, "inventory_items", sample_items)
+
+        response = client.get("/api/inventory?low_stock=true")
+        assert response.status_code == 200
+        data = response.json()
+        assert [item["id"] for item in data] == ["eq-1"]
+
+    def test_get_inventory_low_stock_combined_filters(self, client):
+        """Test combining low_stock=true with warehouse and category filters."""
+        response = client.get("/api/inventory?low_stock=true&warehouse=Tokyo&category=Actuators")
+        assert response.status_code == 200
+
+        data = response.json()
+        assert isinstance(data, list)
+        assert len(data) > 0
+        for item in data:
+            assert item["warehouse"] == "Tokyo"
+            assert item["category"].lower() == "actuators"
+            assert item["quantity_on_hand"] <= item["reorder_point"]
+
+    def test_get_inventory_low_stock_invalid_value(self, client):
+        """Test invalid boolean value for low_stock returns 422."""
+        response = client.get("/api/inventory?low_stock=invalid")
+        assert response.status_code == 422
