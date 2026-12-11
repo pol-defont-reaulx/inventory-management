@@ -1,39 +1,26 @@
 ## Summary
-Add a "low stock" filter across the API and Inventory UI:
-- `GET /api/inventory` now accepts an optional `low_stock` boolean query parameter. When `low_stock=true`, it returns only items with `quantity_on_hand <= reorder_point` (reusing the existing `reorder_point` threshold field and fictitious inventory data), composable with `warehouse` and `category`.
-- The Inventory page (`client/src/views/Inventory.vue`) adds a "Low stock only" toggle (`data-testid="low-stock-toggle"`) that passes `low_stock=true` via `client/src/api.js`.
+Enforces the "Low stock only" filter on the client side in `client/src/views/Inventory.vue` (`filteredItems` computed property) by filtering to `getStockStatusKey(item) === 'lowStock'` whenever `lowStockOnly` is enabled. This guarantees that `Adequate` and `In Stock` items are never displayed while the filter is active, even if the API returns mixed statuses or a stale response.
 
 ## Acceptance criteria
-- [x] CA1: `GET /api/inventory?low_stock=true` returns HTTP 200 with only items where `quantity_on_hand <= reorder_point` (test: `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_true`)
-- [x] CA2: `GET /api/inventory` and `GET /api/inventory?low_stock=false` return HTTP 200 with all inventory items (test: `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_false`)
-- [x] CA3: Boundary `quantity_on_hand == reorder_point` is included when `low_stock=true` (test: `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_boundary_equal`)
-- [x] CA4: `GET /api/inventory?low_stock=true&warehouse=Tokyo&category=Actuators` returns only items matching all three criteria (test: `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_combined_filters`)
-- [x] CA5: `GET /api/inventory?low_stock=invalid` returns HTTP 422 (test: `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_invalid_value`)
-- [x] CA6: Inventory page shows a "Low stock only" toggle that queries `GET /api/inventory?low_stock=true` and filters the table, and restores all items when disabled (test: `.agent/e2e/low-stock.mjs`)
+- [x] CA1: When `lowStockOnly` is toggled ON on the Inventory page, `filteredItems` excludes all `adequate` and `inStock` items even if `items.value` contains mixed statuses (test: `.agent/e2e/low-stock-filter.mjs`).
+- [x] CA2: When `lowStockOnly` is toggled OFF, all items returned by the API (including `Low Stock`, `Adequate`, and `In Stock`) are displayed, and search/warehouse/category filters continue to work as before (test: `.agent/e2e/low-stock-filter.mjs`, `tests/backend/test_inventory.py`).
 
 ## Tests (red -> green)
 | Test | Red (before) | Green (after) |
 |---|---|---|
-| `test_get_inventory_low_stock_true` | `AssertionError: assert 32 < 32` | passed |
-| `test_get_inventory_low_stock_false` | passed (baseline parity) | passed |
-| `test_get_inventory_low_stock_boundary_equal` | `AssertionError: assert ['eq-1', 'above-1'] == ['eq-1']` | passed |
-| `test_get_inventory_low_stock_combined_filters` | `assert 55 <= 40` | passed |
-| `test_get_inventory_low_stock_invalid_value` | `assert 200 == 422` | passed |
-
-Full suite: `45 passed` (`cd tests && python -m pytest -q`); lint: `ruff check server tests` (`All checks passed!`); build: `cd client && npm run build` (`✓ built in 550ms`).
+| `.agent/e2e/low-stock-filter.mjs` (mixed-status payload) | `FAIL only 1 low-stock row visible ... (got 3)`; `["Low Stock","Adequate","In Stock"]` | `RESULT: PASS` (`["Low Stock"]`) |
+Full suite: `50 passed, 0 failed`; lint (`ruff check server tests`): `ok`; build (`npm run build`): `ok`.
 
 ## E2E
-Scenario `.agent/e2e/low-stock.mjs`: `RESULT: PASS`.
-Evidence:
-- `.agent/evidence/low-stock-01-open-inventory-page.png`
-- `.agent/evidence/low-stock-02-enable-low-stock-only-toggle.png`
-- `.agent/evidence/low-stock-03-disable-low-stock-only-toggle.png`
+Scenario `.agent/e2e/low-stock-filter.mjs`: `RESULT: PASS`. Evidence:
+- `.agent/evidence/low-stock-filter-01-open-inventory-page.png`
+- `.agent/evidence/low-stock-filter-02-toggle-low-stock-only-on-real-api-.png`
+- `.agent/evidence/low-stock-filter-03-toggle-low-stock-only-off-real-api-.png`
+- `.agent/evidence/low-stock-filter-04-toggle-low-stock-only-on-with-mixed-status-api-payload-client-side-guard-.png`
 
 ## Verifier
-VERDICT: OK (calls: 1). Key evidence/findings:
-- Independent verifier confirmed all 45 backend tests pass (including 3x determinism run on new tests), `ruff check server tests` and `npm run build` pass, RED reproduction on `origin/main` fails as expected, mutation check (`<=` -> `<`) fails `test_get_inventory_low_stock_boundary_equal`, live `curl` checks pass CA1–CA5, and Playwright E2E passes CA6 + neighboring pages smoke check. Findings: none.
+VERDICT: OK (calls: 1). Verified commit `bc844f972302f0e487bfb4590e6d115181e18f92`: all 50 backend tests, `ruff`, `npm run build`, 3/3 Playwright E2E runs, RED reproduction on `origin/main`, and mutation check passed with 0 findings.
 
 ## Risks and notes
-- Reuses existing `reorder_point` field in `server/data/inventory.json` and `InventoryItem` model as the reorder threshold (`quantity_on_hand <= reorder_point`), consistent with `get_dashboard_summary` and `Inventory.vue`.
-- Added `data-testid="low-stock-toggle"` on the checkbox input in `client/src/views/Inventory.vue` for stable E2E selection.
-- Docker image build is handled by CI (not run locally in sandbox).
+- Client-side `getStockStatusKey(item) === 'lowStock'` (`quantity_on_hand <= reorder_point`) matches the backend `/api/inventory?low_stock=true` rule.
+- No secrets detected in diff (`git diff origin/main...HEAD` pattern scan clean).
