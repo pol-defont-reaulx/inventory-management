@@ -1,12 +1,12 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen && backlogItem" class="modal-overlay" @click="close">
-        <div class="modal-container" @click.stop>
+      <div v-if="isOpen && backlogItem" class="modal-overlay" @mousedown.self="close">
+        <div ref="dialogRef" class="modal-container" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
           <div class="modal-header">
-            <h3 class="modal-title">Inventory Shortage Details</h3>
-            <button class="close-button" @click="close">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <h3 :id="titleId" class="modal-title">{{ t('modal.shortageDetails') }}</h3>
+            <button type="button" class="close-button" :aria-label="t('modal.close')" @click="close">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
                 <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
             </button>
@@ -22,61 +22,61 @@
               </div>
               <div class="shortage-title-section">
                 <h4 class="item-name">{{ translateProductName(backlogItem.item_name) }}</h4>
-                <div class="item-sku">SKU: {{ backlogItem.item_sku }}</div>
+                <div class="item-sku">{{ t('modal.sku') }}: {{ backlogItem.item_sku }}</div>
               </div>
               <span class="priority-badge" :class="backlogItem.priority">
-                {{ backlogItem.priority }} Priority
+                {{ t('modal.priorityBadge', { priority: priorityLabel }) }}
               </span>
             </div>
 
             <div class="shortage-summary">
               <div class="summary-card danger">
-                <div class="summary-label">Shortage Amount</div>
-                <div class="summary-value">{{ shortage }} units</div>
+                <div class="summary-label">{{ t('modal.shortageAmount') }}</div>
+                <div class="summary-value">{{ t('modal.units', { count: formatNumber(shortage) }) }}</div>
               </div>
               <div class="summary-card warning">
-                <div class="summary-label">Days Delayed</div>
-                <div class="summary-value">{{ backlogItem.days_delayed }} days</div>
+                <div class="summary-label">{{ t('modal.daysDelayed') }}</div>
+                <div class="summary-value">{{ t('modal.days', { count: backlogItem.days_delayed }) }}</div>
               </div>
             </div>
 
             <div class="info-grid">
               <div class="info-item">
-                <div class="info-label">Order ID</div>
+                <div class="info-label">{{ t('modal.orderId') }}</div>
                 <div class="info-value order-id">{{ backlogItem.order_id }}</div>
               </div>
 
               <div class="info-item">
-                <div class="info-label">Item SKU</div>
+                <div class="info-label">{{ t('modal.itemSku') }}</div>
                 <div class="info-value sku">{{ backlogItem.item_sku }}</div>
               </div>
 
               <div class="info-item">
-                <div class="info-label">Quantity Needed</div>
-                <div class="info-value">{{ backlogItem.quantity_needed }} units</div>
+                <div class="info-label">{{ t('modal.quantityNeeded') }}</div>
+                <div class="info-value">{{ t('modal.units', { count: formatNumber(backlogItem.quantity_needed) }) }}</div>
               </div>
 
               <div class="info-item">
-                <div class="info-label">Quantity Available</div>
-                <div class="info-value">{{ backlogItem.quantity_available }} units</div>
+                <div class="info-label">{{ t('modal.quantityAvailable') }}</div>
+                <div class="info-value">{{ t('modal.units', { count: formatNumber(backlogItem.quantity_available) }) }}</div>
               </div>
 
               <div class="info-item">
-                <div class="info-label">Expected Date</div>
+                <div class="info-label">{{ t('modal.expectedDate') }}</div>
                 <div class="info-value">{{ formatDate(backlogItem.expected_date) }}</div>
               </div>
 
               <div class="info-item">
-                <div class="info-label">Status</div>
+                <div class="info-label">{{ t('modal.status') }}</div>
                 <div class="info-value">
-                  <span class="badge danger">Backordered</span>
+                  <span class="badge danger">{{ t('modal.backordered') }}</span>
                 </div>
               </div>
             </div>
           </div>
 
           <div class="modal-footer">
-            <button class="btn-secondary" @click="close">Close</button>
+            <button type="button" class="btn-secondary" @click="close">{{ t('modal.close') }}</button>
           </div>
         </div>
       </div>
@@ -87,8 +87,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from '../composables/useI18n'
+import { useModalA11y } from '../composables/useModalA11y'
 
-const { translateProductName } = useI18n()
+const { t, translateProductName, formatDate, formatNumber } = useI18n()
 
 const props = defineProps({
   isOpen: {
@@ -102,6 +103,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close'])
+const { dialogRef, titleId } = useModalA11y(() => emit('close'))
+
+const priorityLabel = computed(() => {
+  const p = props.backlogItem?.priority
+  return ['high', 'medium', 'low'].includes(p) ? t(`priority.${p}`) : (p ?? '')
+})
 
 const shortage = computed(() => {
   if (!props.backlogItem) return 0
@@ -110,16 +117,6 @@ const shortage = computed(() => {
 
 const close = () => {
   emit('close')
-}
-
-const formatDate = (dateString) => {
-  if (!dateString) return 'N/A'
-  const date = new Date(dateString)
-  return date.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
 }
 </script>
 

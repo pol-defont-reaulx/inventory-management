@@ -3,27 +3,16 @@
     <div class="filters-container">
       <div class="filters-grid">
         <div class="filter-group">
-          <label>{{ t('filters.timePeriod') }}</label>
-          <select v-model="selectedPeriod" class="filter-select">
+          <label for="filter-timePeriod">{{ t('filters.timePeriod') }}</label>
+          <select id="filter-timePeriod" v-model="selectedPeriod" class="filter-select">
             <option value="all">{{ t('filters.allMonths') }}</option>
-            <option value="2025-01">{{ t('months.january') }}</option>
-            <option value="2025-02">{{ t('months.february') }}</option>
-            <option value="2025-03">{{ t('months.march') }}</option>
-            <option value="2025-04">{{ t('months.april') }}</option>
-            <option value="2025-05">{{ t('months.may') }}</option>
-            <option value="2025-06">{{ t('months.june') }}</option>
-            <option value="2025-07">{{ t('months.july') }}</option>
-            <option value="2025-08">{{ t('months.august') }}</option>
-            <option value="2025-09">{{ t('months.september') }}</option>
-            <option value="2025-10">{{ t('months.october') }}</option>
-            <option value="2025-11">{{ t('months.november') }}</option>
-            <option value="2025-12">{{ t('months.december') }}</option>
+            <option v-for="m in months" :key="m.value" :value="m.value">{{ t(`months.${m.key}`) }}</option>
           </select>
         </div>
 
         <div class="filter-group">
-          <label>{{ t('filters.location') }}</label>
-          <select v-model="selectedLocation" class="filter-select">
+          <label for="filter-location">{{ t('filters.location') }}</label>
+          <select id="filter-location" v-model="selectedLocation" class="filter-select">
             <option value="all">{{ t('filters.all') }}</option>
             <option value="San Francisco">{{ t('warehouses.sanFrancisco') }}</option>
             <option value="London">{{ t('warehouses.london') }}</option>
@@ -32,8 +21,8 @@
         </div>
 
         <div class="filter-group">
-          <label>{{ t('filters.category') }}</label>
-          <select v-model="selectedCategory" class="filter-select">
+          <label for="filter-category">{{ t('filters.category') }}</label>
+          <select id="filter-category" v-model="selectedCategory" class="filter-select">
             <option value="all">{{ t('filters.all') }}</option>
             <option value="circuit boards">{{ t('categories.circuitBoards') }}</option>
             <option value="sensors">{{ t('categories.sensors') }}</option>
@@ -44,8 +33,8 @@
         </div>
 
         <div class="filter-group">
-          <label>{{ t('filters.orderStatus') }}</label>
-          <select v-model="selectedStatus" class="filter-select">
+          <label for="filter-orderStatus">{{ t('filters.orderStatus') }}</label>
+          <select id="filter-orderStatus" v-model="selectedStatus" class="filter-select">
             <option value="all">{{ t('filters.all') }}</option>
             <option value="delivered">{{ t('status.delivered') }}</option>
             <option value="shipped">{{ t('status.shipped') }}</option>
@@ -59,9 +48,11 @@
         class="reset-filters-btn"
         @click="resetFilters"
         :disabled="!hasActiveFilters"
-        title="Reset all filters"
+        type="button"
+        :title="t('shell.resetFilters')"
+        :aria-label="t('shell.resetFilters')"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
           <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
         </svg>
       </button>
@@ -87,8 +78,14 @@ export default {
 
     const { t } = useI18n()
 
+    // Order data covers calendar year 2025 only; month values must match the API's YYYY-MM format
+    const DATA_YEAR = 2025
+    const monthKeys = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+    const months = monthKeys.map((key, i) => ({ key, value: `${DATA_YEAR}-${String(i + 1).padStart(2, '0')}` }))
+
     return {
       t,
+      months,
       selectedPeriod,
       selectedLocation,
       selectedCategory,
@@ -150,8 +147,9 @@ export default {
   border-color: var(--color-faint);
 }
 
-.filter-select:focus {
-  outline: none;
+.filter-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-ring);
 }
@@ -174,6 +172,11 @@ export default {
   background: var(--color-bg);
   border-color: var(--color-border-strong);
   color: var(--color-heading);
+}
+
+.reset-filters-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .reset-filters-btn:disabled {

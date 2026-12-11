@@ -5,8 +5,11 @@
       <p>{{ t('inventory.description') }}</p>
     </div>
 
-    <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
-    <div v-else-if="error" class="error">{{ error }}</div>
+    <div v-if="error" class="error" role="alert">
+      {{ error }}
+      <button type="button" class="link-btn" @click="loadInventory">{{ t('common.retry') }}</button>
+    </div>
+    <div v-if="loading && !items.length" class="loading">{{ t('common.loading') }}</div>
     <div v-else>
       <div class="card">
         <div class="card-header">
@@ -18,13 +21,16 @@
             <input
               v-model="searchQuery"
               type="text"
+              :aria-label="t('inventory.searchPlaceholder')"
               :placeholder="t('inventory.searchPlaceholder')"
               class="search-input"
             />
             <button
               v-if="searchQuery"
+              type="button"
               @click="searchQuery = ''"
               class="clear-search"
+              :aria-label="t('inventory.clearSearch')"
               :title="t('inventory.clearSearch')"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
@@ -55,7 +61,7 @@
                 class="clickable-row"
                 @click="showItemDetail(item)"
               >
-                <td><strong>{{ item.sku }}</strong></td>
+                <td><button type="button" class="link-btn" @click.stop="showItemDetail(item)"><strong>{{ item.sku }}</strong></button></td>
                 <td>{{ translateProductName(item.name) }}</td>
                 <td>{{ translateCategory(item.category) }}</td>
                 <td><strong>{{ item.quantity_on_hand }}</strong></td>
@@ -84,7 +90,7 @@
 </template>
 
 <script>
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
@@ -149,21 +155,31 @@ export default {
       })
     })
 
+    let controller = null
     const loadInventory = async () => {
+      // Abort the previous request so a stale response cannot overwrite newer filters
+      controller?.abort()
+      const mine = controller = new AbortController()
+      const { signal } = mine
       try {
         loading.value = true
+        error.value = null
         const filters = getCurrentFilters()
         // Inventory doesn't support month/status filters, only warehouse and category
         items.value = await api.getInventory({
           warehouse: filters.warehouse,
           category: filters.category
-        })
+        }, { signal })
       } catch (err) {
-        error.value = 'Failed to load inventory: ' + err.message
+        if (signal.aborted || err?.code === 'ERR_CANCELED') return
+        console.error(err)
+        error.value = t('common.loadFailed', { what: t('inventory.title') })
       } finally {
-        loading.value = false
+        if (controller === mine) loading.value = false
       }
     }
+
+    onBeforeUnmount(() => controller?.abort())
 
     // Watch for filter changes and reload data
     watch([selectedLocation, selectedCategory], () => {
@@ -205,6 +221,7 @@ export default {
 
     return {
       t,
+      loadInventory,
       loading,
       error,
       items,
@@ -266,7 +283,7 @@ export default {
   left: 0.75rem;
   width: 18px;
   height: 18px;
-  color: var(--color-faint);
+  color: #64748b;
   pointer-events: none;
 }
 
@@ -289,7 +306,7 @@ export default {
 }
 
 .search-input::placeholder {
-  color: var(--color-faint);
+  color: #64748b;
 }
 
 .clear-search {
@@ -302,7 +319,7 @@ export default {
   background: transparent;
   border: none;
   border-radius: 4px;
-  color: var(--color-faint);
+  color: #64748b;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -326,6 +343,26 @@ export default {
 
 .error {
   color: #ef4444;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.link-btn:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .clickable-row {

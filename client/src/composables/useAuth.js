@@ -4,10 +4,27 @@ import { useI18n } from './useI18n'
 // Base user data (language-independent)
 const baseUserData = {
   id: 1,
-  email: 'john.doe@catalystcomponents.com',
-  phone: '+1 (111) 111-1111',
+  email: 'john.doe@example.com',
+  phone: '+1 (555) 010-0100',
   avatar: null,
   joinDate: '2022-03-15'
+}
+
+// Mock tasks kept in module-level reactive state (separate from the translated titles)
+const mockTasks = ref([
+  { id: 1, title: { en: 'Review Q4 inventory levels', ja: '第4四半期の在庫レベルを確認' }, priority: 'high', dueDate: '2025-10-08', status: 'pending' },
+  { id: 2, title: { en: 'Approve Tokyo warehouse orders', ja: '東京倉庫の注文を承認' }, priority: 'medium', dueDate: '2025-10-06', status: 'pending' },
+  { id: 3, title: { en: 'Update reorder points for Circuit Boards', ja: '回路基板の再注文点を更新' }, priority: 'medium', dueDate: '2025-10-10', status: 'pending' },
+  { id: 4, title: { en: 'Review monthly spending report', ja: '月次支出レポートを確認' }, priority: 'low', dueDate: '2025-10-15', status: 'pending' }
+])
+
+const isMockTask = (id) => mockTasks.value.some(task => task.id === id)
+const toggleMockTask = (id) => {
+  const task = mockTasks.value.find(t => t.id === id)
+  if (task) task.status = task.status === 'pending' ? 'completed' : 'pending'
+}
+const deleteMockTask = (id) => {
+  mockTasks.value = mockTasks.value.filter(task => task.id !== id)
 }
 
 // Mock current user data with language-aware fields
@@ -23,65 +40,8 @@ const createCurrentUser = () => {
       jobTitle: isJapanese ? 'オペレーションマネージャー' : 'Operations Manager',
       department: isJapanese ? 'サプライチェーン運営部' : 'Supply Chain Operations',
       location: isJapanese ? 'サンフランシスコ' : 'San Francisco',
-      tasks: isJapanese ? [
-        {
-          id: 1,
-          title: '第4四半期の在庫レベルを確認',
-          priority: 'high',
-          dueDate: '2025-10-08',
-          status: 'pending'
-        },
-        {
-          id: 2,
-          title: '東京倉庫の注文を承認',
-          priority: 'medium',
-          dueDate: '2025-10-06',
-          status: 'pending'
-        },
-        {
-          id: 3,
-          title: '回路基板の再注文点を更新',
-          priority: 'medium',
-          dueDate: '2025-10-10',
-          status: 'pending'
-        },
-        {
-          id: 4,
-          title: '月次支出レポートを確認',
-          priority: 'low',
-          dueDate: '2025-10-15',
-          status: 'pending'
-        }
-      ] : [
-        {
-          id: 1,
-          title: 'Review Q4 inventory levels',
-          priority: 'high',
-          dueDate: '2025-10-08',
-          status: 'pending'
-        },
-        {
-          id: 2,
-          title: 'Approve Tokyo warehouse orders',
-          priority: 'medium',
-          dueDate: '2025-10-06',
-          status: 'pending'
-        },
-        {
-          id: 3,
-          title: 'Update reorder points for Circuit Boards',
-          priority: 'medium',
-          dueDate: '2025-10-10',
-          status: 'pending'
-        },
-        {
-          id: 4,
-          title: 'Review monthly spending report',
-          priority: 'low',
-          dueDate: '2025-10-15',
-          status: 'pending'
-        }
-      ]
+      // Titles follow the locale; status lives in module-level state so edits survive re-computation
+      tasks: mockTasks.value.map(task => ({ ...task, title: isJapanese ? task.title.ja : task.title.en }))
     }
   })
 }
@@ -109,6 +69,9 @@ export function useAuth() {
     currentUser,
     isAuthenticated,
     logout,
-    getInitials
+    getInitials,
+    isMockTask,
+    toggleMockTask,
+    deleteMockTask
   }
 }

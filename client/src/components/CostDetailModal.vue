@@ -1,12 +1,12 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen && costData" class="modal-overlay" @click="close">
-        <div class="modal-container" @click.stop>
+      <div v-if="isOpen && costData" class="modal-overlay" @mousedown.self="close">
+        <div ref="dialogRef" class="modal-container" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
           <div class="modal-header">
-            <h3 class="modal-title">{{ costData.month }} Cost Breakdown</h3>
-            <button class="close-button" @click="close">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <h3 :id="titleId" class="modal-title">{{ t('modal.costBreakdown', { month: costData.month }) }}</h3>
+            <button type="button" class="close-button" :aria-label="t('modal.close')" @click="close">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
                 <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
             </button>
@@ -15,8 +15,8 @@
           <div class="modal-body">
             <div class="cost-summary">
               <div class="summary-card total">
-                <div class="summary-label">Total Costs</div>
-                <div class="summary-value">{{ currencySymbol }}{{ totalCosts.toLocaleString() }}</div>
+                <div class="summary-label">{{ t('modal.totalCosts') }}</div>
+                <div class="summary-value">{{ currencySymbol }}{{ formatNumber(totalCosts) }}</div>
               </div>
             </div>
 
@@ -30,11 +30,11 @@
                     </svg>
                   </div>
                   <div class="cost-info">
-                    <div class="cost-name">Procurement</div>
-                    <div class="cost-amount">{{ currencySymbol }}{{ costData.procurement.toLocaleString() }}</div>
+                    <div class="cost-name">{{ t('modal.procurement') }}</div>
+                    <div class="cost-amount">{{ currencySymbol }}{{ formatNumber(costData.procurement) }}</div>
                   </div>
                 </div>
-                <div class="cost-percentage">{{ getProcurementPercentage() }}% of total</div>
+                <div class="cost-percentage">{{ t('modal.percentOfTotal', { pct: getProcurementPercentage() }) }}</div>
               </div>
 
               <div class="cost-item operational">
@@ -46,11 +46,11 @@
                     </svg>
                   </div>
                   <div class="cost-info">
-                    <div class="cost-name">Operational</div>
-                    <div class="cost-amount">{{ currencySymbol }}{{ costData.operational.toLocaleString() }}</div>
+                    <div class="cost-name">{{ t('modal.operational') }}</div>
+                    <div class="cost-amount">{{ currencySymbol }}{{ formatNumber(costData.operational) }}</div>
                   </div>
                 </div>
-                <div class="cost-percentage">{{ getOperationalPercentage() }}% of total</div>
+                <div class="cost-percentage">{{ t('modal.percentOfTotal', { pct: getOperationalPercentage() }) }}</div>
               </div>
 
               <div class="cost-item labor">
@@ -62,11 +62,11 @@
                     </svg>
                   </div>
                   <div class="cost-info">
-                    <div class="cost-name">Labor</div>
-                    <div class="cost-amount">{{ currencySymbol }}{{ costData.labor.toLocaleString() }}</div>
+                    <div class="cost-name">{{ t('modal.labor') }}</div>
+                    <div class="cost-amount">{{ currencySymbol }}{{ formatNumber(costData.labor) }}</div>
                   </div>
                 </div>
-                <div class="cost-percentage">{{ getLaborPercentage() }}% of total</div>
+                <div class="cost-percentage">{{ t('modal.percentOfTotal', { pct: getLaborPercentage() }) }}</div>
               </div>
 
               <div class="cost-item overhead">
@@ -77,17 +77,17 @@
                     </svg>
                   </div>
                   <div class="cost-info">
-                    <div class="cost-name">Overhead</div>
-                    <div class="cost-amount">{{ currencySymbol }}{{ costData.overhead.toLocaleString() }}</div>
+                    <div class="cost-name">{{ t('modal.overhead') }}</div>
+                    <div class="cost-amount">{{ currencySymbol }}{{ formatNumber(costData.overhead) }}</div>
                   </div>
                 </div>
-                <div class="cost-percentage">{{ getOverheadPercentage() }}% of total</div>
+                <div class="cost-percentage">{{ t('modal.percentOfTotal', { pct: getOverheadPercentage() }) }}</div>
               </div>
             </div>
           </div>
 
           <div class="modal-footer">
-            <button class="btn-secondary" @click="close">Close</button>
+            <button type="button" class="btn-secondary" @click="close">{{ t('modal.close') }}</button>
           </div>
         </div>
       </div>
@@ -98,8 +98,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from '../composables/useI18n'
+import { useModalA11y } from '../composables/useModalA11y'
 
-const { currentCurrency } = useI18n()
+const { t, currentCurrency, formatNumber } = useI18n()
 
 const currencySymbol = computed(() => {
   return currentCurrency.value === 'JPY' ? '¥' : '$'
@@ -117,6 +118,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close'])
+const { dialogRef, titleId } = useModalA11y(() => emit('close'))
 
 const totalCosts = computed(() => {
   if (!props.costData) return 0

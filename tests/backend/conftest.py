@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 server_path = Path(__file__).parent.parent.parent / "server"
 sys.path.insert(0, str(server_path))
 
+import main
 from main import app
 
 
@@ -61,3 +62,13 @@ def sample_order():
         "total_value": 87799.5,
         "actual_delivery": "2025-01-20T10:19:00"
     }
+
+
+@pytest.fixture(autouse=True)
+def isolated_state():
+    """Snapshot and restore mutable in-memory state so tests don't leak into each other."""
+    po_list, po_index, task_map = list(main.purchase_orders), dict(main.po_by_backlog_id), dict(main.tasks)
+    yield
+    main.purchase_orders[:] = po_list
+    main.po_by_backlog_id.clear(); main.po_by_backlog_id.update(po_index)
+    main.tasks.clear(); main.tasks.update(task_map)

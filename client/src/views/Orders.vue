@@ -5,8 +5,11 @@
       <p>{{ t('orders.description') }}</p>
     </div>
 
-    <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
-    <div v-else-if="error" class="error">{{ error }}</div>
+    <div v-if="error" class="error" role="alert">
+      {{ error }}
+      <button type="button" class="retry-btn" @click="loadOrders">{{ t('common.retry') }}</button>
+    </div>
+    <div v-if="loading && !orders.length" class="loading">{{ t('common.loading') }}</div>
     <div v-else>
       <div class="stats-grid">
         <div class="stat-card success">
@@ -45,16 +48,16 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="order in orders" :key="order.id">
+              <tr v-for="(order, orderIdx) in orders" :key="`${order.id}-${orderIdx}`">
                 <td class="col-order-number"><strong>{{ order.order_number }}</strong></td>
                 <td class="col-customer">{{ translateCustomerName(order.customer) }}</td>
                 <td class="col-items">
                   <details class="items-details">
                     <summary class="items-summary">
-                      {{ t('orders.itemsCount', { count: order.items.length }) }}
+                      {{ t(order.items.length === 1 ? 'orders.itemsCountOne' : 'orders.itemsCount', { count: order.items.length }) }}
                     </summary>
                     <div class="items-dropdown">
-                      <div v-for="(item, idx) in order.items" :key="idx" class="item-entry">
+                      <div v-for="(item, idx) in order.items" :key="`${item.sku}-${idx}`" class="item-entry">
                         <span class="item-name">{{ translateProductName(item.name) }}</span>
                         <span class="item-meta">{{ t('orders.quantity') }}: {{ item.quantity }} @ {{ currencySymbol }}{{ item.unit_price }}</span>
                       </div>
@@ -79,7 +82,7 @@
 </template>
 
 <script>
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
@@ -105,24 +108,35 @@ export default {
       getCurrentFilters
     } = useFilters()
 
+    let controller = null
     const loadOrders = async () => {
+      // Abort the previous request so a stale response cannot overwrite newer filters
+      controller?.abort()
+      const mine = controller = new AbortController()
+      const { signal } = mine
       try {
         loading.value = true
+        error.value = null
         const filters = getCurrentFilters()
-        const fetchedOrders = await api.getOrders(filters)
+        const fetchedOrders = await api.getOrders(filters, { signal })
 
         // Sort orders by order_date (earliest first)
         orders.value = fetchedOrders.sort((a, b) => {
-          const dateA = new Date(a.order_date)
-          const dateB = new Date(b.order_date)
-          return dateA - dateB
+          // Invalid/missing dates sort last
+          const dateA = new Date(a.order_date).getTime()
+          const dateB = new Date(b.order_date).getTime()
+          return (isNaN(dateA) ? Infinity : dateA) - (isNaN(dateB) ? Infinity : dateB) || 0
         })
       } catch (err) {
-        error.value = 'Failed to load orders: ' + err.message
+        if (signal.aborted || err?.code === 'ERR_CANCELED') return
+        console.error(err)
+        error.value = t('common.loadFailed', { what: t('orders.title') })
       } finally {
-        loading.value = false
+        if (controller === mine) loading.value = false
       }
     }
+
+    onBeforeUnmount(() => controller?.abort())
 
     // Watch for filter changes and reload data
     watch([selectedPeriod, selectedLocation, selectedCategory, selectedStatus], () => {
@@ -146,7 +160,9 @@ export default {
     const formatDate = (dateString) => {
       const { currentLocale } = useI18n()
       const locale = currentLocale.value === 'ja' ? 'ja-JP' : 'en-US'
-      return new Date(dateString).toLocaleDateString(locale, {
+      const date = new Date(dateString)
+      if (isNaN(date.getTime())) return '-'
+      return date.toLocaleDateString(locale, {
         year: 'numeric',
         month: 'short',
         day: 'numeric'
@@ -157,6 +173,7 @@ export default {
 
     return {
       t,
+      loadOrders,
       loading,
       error,
       orders,
@@ -172,6 +189,22 @@ export default {
 </script>
 
 <style scoped>
+.retry-btn {
+  margin-left: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.retry-btn:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
 /* Fixed table layout to prevent column shifting */
 .orders-table {
   table-layout: fixed;

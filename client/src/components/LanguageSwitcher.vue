@@ -1,11 +1,15 @@
 <template>
-  <div class="language-switcher">
+  <div ref="rootRef" class="language-switcher" @keydown="onKeydown">
     <button
       class="language-button"
-      @click="toggleDropdown"
-      @blur="handleBlur"
+      type="button"
+      aria-haspopup="menu"
+      :aria-expanded="isDropdownOpen"
+      :aria-label="`${t('language.selectLanguage')}: ${localeName}`"
+      @click="toggle"
     >
       <svg
+        aria-hidden="true"
         width="20"
         height="20"
         viewBox="0 0 20 20"
@@ -19,6 +23,7 @@
       </svg>
       <span class="language-label">{{ localeName }}</span>
       <svg
+        aria-hidden="true"
         class="chevron"
         :class="{ 'chevron-open': isDropdownOpen }"
         width="16"
@@ -30,17 +35,21 @@
       </svg>
     </button>
 
-    <div v-if="isDropdownOpen" class="dropdown-menu">
+    <div v-if="isDropdownOpen" class="dropdown-menu" role="menu">
       <button
         v-for="locale in availableLocales"
         :key="locale"
+        type="button"
+        role="menuitemradio"
+        :aria-checked="currentLocale === locale"
         class="dropdown-item"
         :class="{ active: currentLocale === locale }"
-        @mousedown.prevent="selectLanguage(locale)"
+        @click="selectLanguage(locale)"
       >
         <span class="language-name">{{ getLanguageName(locale) }}</span>
         <svg
           v-if="currentLocale === locale"
+          aria-hidden="true"
           width="18"
           height="18"
           viewBox="0 0 18 18"
@@ -55,12 +64,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { useDropdown } from '../composables/useDropdown'
 import { useI18n } from '../composables/useI18n'
 
-const { currentLocale, setLocale, availableLocales, localeName } = useI18n()
+const { t, currentLocale, setLocale, availableLocales, localeName } = useI18n()
 
-const isDropdownOpen = ref(false)
+const { isOpen: isDropdownOpen, rootRef, toggle, close: closeDropdown, onKeydown } = useDropdown()
 
 const languageNames = {
   en: 'English',
@@ -71,20 +80,9 @@ const getLanguageName = (locale) => {
   return languageNames[locale] || locale
 }
 
-const toggleDropdown = () => {
-  isDropdownOpen.value = !isDropdownOpen.value
-}
-
-const handleBlur = () => {
-  // Delay to allow mousedown events on dropdown items to fire first
-  setTimeout(() => {
-    isDropdownOpen.value = false
-  }, 200)
-}
-
 const selectLanguage = (locale) => {
   setLocale(locale)
-  isDropdownOpen.value = false
+  closeDropdown(true)
 }
 </script>
 

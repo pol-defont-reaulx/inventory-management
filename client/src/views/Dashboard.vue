@@ -4,9 +4,12 @@
       <h2>{{ t('dashboard.title') }}</h2>
     </div>
 
-    <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
-    <div v-else-if="error" class="error">{{ error }}</div>
-    <div v-else>
+    <div v-if="error" class="error" role="alert">
+      {{ error }}
+      <button type="button" class="retry-btn" @click="loadData">{{ t('common.retry') }}</button>
+    </div>
+    <div v-if="loading && !summaryLoaded" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="summaryLoaded">
       <!-- Key Performance Indicators -->
       <div class="kpi-section">
         <h3 class="section-title">{{ t('dashboard.kpi.title') }}</h3>
@@ -84,31 +87,31 @@
             <div class="order-health-container">
               <!-- Left: Donut Chart -->
               <div class="order-health-chart">
-                <svg viewBox="0 0 200 200" class="donut-svg-compact">
+                <svg viewBox="0 0 200 200" class="donut-svg-compact" role="img" :aria-label="t('dashboardExtra.orderHealthSummary', { summary: statusSummaryText })">
                   <circle cx="100" cy="100" r="65" fill="none" stroke="#e2e8f0" stroke-width="25"/>
                   <circle cx="100" cy="100" r="65" fill="none" stroke="#10b981" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.delivered)} 408`"
+                    :stroke-dasharray="`${getCircleSegment(statusData.delivered)} ${DONUT_CIRCUMFERENCE}`"
                     stroke-dashoffset="0" transform="rotate(-90 100 100)"/>
                   <circle cx="100" cy="100" r="65" fill="none" stroke="#3b82f6" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.shipped)} 408`"
+                    :stroke-dasharray="`${getCircleSegment(statusData.shipped)} ${DONUT_CIRCUMFERENCE}`"
                     :stroke-dashoffset="`-${getCircleSegment(statusData.delivered)}`"
                     transform="rotate(-90 100 100)"/>
                   <circle cx="100" cy="100" r="65" fill="none" stroke="#f59e0b" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.processing)} 408`"
+                    :stroke-dasharray="`${getCircleSegment(statusData.processing)} ${DONUT_CIRCUMFERENCE}`"
                     :stroke-dashoffset="`-${getCircleSegment(statusData.delivered) + getCircleSegment(statusData.shipped)}`"
                     transform="rotate(-90 100 100)"/>
                   <circle cx="100" cy="100" r="65" fill="none" stroke="#ef4444" stroke-width="25"
-                    :stroke-dasharray="`${getCircleSegment(statusData.backordered)} 408`"
+                    :stroke-dasharray="`${getCircleSegment(statusData.backordered)} ${DONUT_CIRCUMFERENCE}`"
                     :stroke-dashoffset="`-${getCircleSegment(statusData.delivered) + getCircleSegment(statusData.shipped) + getCircleSegment(statusData.processing)}`"
                     transform="rotate(-90 100 100)"/>
                   <text x="100" y="90" text-anchor="middle" class="donut-center-label">{{ t('dashboard.orderHealth.total') }}</text>
                   <text x="100" y="120" text-anchor="middle" class="donut-center-value">{{ orderHealthMetrics.totalOrders }}</text>
                 </svg>
                 <div class="donut-legend-compact">
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #10b981"></span>{{ t('status.delivered') }}</div>
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #3b82f6"></span>{{ t('status.shipped') }}</div>
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #f59e0b"></span>{{ t('status.processing') }}</div>
-                  <div class="legend-item-compact"><span class="legend-dot" style="background: #ef4444"></span>{{ t('status.backordered') }}</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: #10b981"></span>{{ t('status.delivered') }}: {{ statusData.delivered }} ({{ statusPercent(statusData.delivered) }}%)</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: #3b82f6"></span>{{ t('status.shipped') }}: {{ statusData.shipped }} ({{ statusPercent(statusData.shipped) }}%)</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: #f59e0b"></span>{{ t('status.processing') }}: {{ statusData.processing }} ({{ statusPercent(statusData.processing) }}%)</div>
+                  <div class="legend-item-compact"><span class="legend-dot" style="background: #ef4444"></span>{{ t('status.backordered') }}: {{ statusData.backordered }} ({{ statusPercent(statusData.backordered) }}%)</div>
                 </div>
               </div>
 
@@ -180,30 +183,32 @@
                   <th>{{ t('dashboard.inventoryShortages.shortage') }}</th>
                   <th>{{ t('dashboard.inventoryShortages.daysDelayed') }}</th>
                   <th>{{ t('dashboard.inventoryShortages.priority') }}</th>
-                  <th>Actions</th>
+                  <th>{{ t('common.actions') }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr
                   v-for="item in backlogItems"
                   :key="item.id"
+                  class="clickable-row"
+                  @click="showBacklogDetail(item)"
                 >
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;"><strong>{{ item.order_id }}</strong></td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;"><strong>{{ item.item_sku }}</strong></td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;">{{ translateProductName(item.item_name) }}</td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;">{{ item.quantity_needed }}</td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;">{{ item.quantity_available }}</td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;">
+                  <td><button type="button" class="link-btn" @click.stop="showBacklogDetail(item)"><strong>{{ item.order_id }}</strong></button></td>
+                  <td><strong>{{ item.item_sku }}</strong></td>
+                  <td>{{ translateProductName(item.item_name) }}</td>
+                  <td>{{ item.quantity_needed }}</td>
+                  <td>{{ item.quantity_available }}</td>
+                  <td>
                     <span class="badge danger">
                       {{ Math.abs(item.quantity_needed - item.quantity_available) }} {{ t('dashboard.inventoryShortages.unitsShort') }}
                     </span>
                   </td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;">
+                  <td>
                     <span :style="{ color: item.days_delayed > 7 ? '#ef4444' : '#f59e0b', fontWeight: 600 }">
                       {{ item.days_delayed }} {{ t('dashboard.inventoryShortages.days') }}
                     </span>
                   </td>
-                  <td @click="showBacklogDetail(item)" style="cursor: pointer;">
+                  <td>
                     <span :class="['badge', item.priority]">
                       {{ translatePriority(item.priority) }}
                     </span>
@@ -211,17 +216,21 @@
                   <td>
                     <button
                       v-if="!item.purchase_order_id"
+                      type="button"
+                      :data-po-row="item.id"
                       @click.stop="openPOModal(item)"
                       class="po-button create"
                     >
-                      Create PO
+                      {{ t('dashboardExtra.createPO') }}
                     </button>
                     <button
                       v-else
+                      type="button"
+                      :data-po-row="item.id"
                       @click.stop="viewPO(item)"
                       class="po-button view"
                     >
-                      View PO
+                      {{ t('dashboardExtra.viewPO') }}
                     </button>
                   </td>
                 </tr>
@@ -255,7 +264,7 @@
                   class="clickable-row"
                   @click="showProductDetail(item)"
                 >
-                  <td><strong>{{ translateProductName(item.name) }}</strong></td>
+                  <td><button type="button" class="link-btn" @click.stop="showProductDetail(item)"><strong>{{ translateProductName(item.name) }}</strong></button></td>
                   <td>{{ item.sku }}</td>
                   <td>{{ translateCategory(item.category) }}</td>
                   <td>{{ item.unitsOrdered }}</td>
@@ -297,24 +306,27 @@
 </template>
 
 <script>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
 import { formatCurrency } from '../utils/currency'
 import ProductDetailModal from '../components/ProductDetailModal.vue'
 import BacklogDetailModal from '../components/BacklogDetailModal.vue'
+import PurchaseOrderModal from '../components/PurchaseOrderModal.vue'
 
 export default {
   name: 'Dashboard',
   components: {
     ProductDetailModal,
     BacklogDetailModal,
+    PurchaseOrderModal,
   },
   setup() {
     const { t, currentCurrency, translateProductName, translateWarehouse } = useI18n()
     const loading = ref(true)
     const error = ref(null)
+    const summaryLoaded = ref(false)
     const summary = ref({})
     const allOrders = ref([])
     const inventoryItems = ref([])
@@ -486,6 +498,8 @@ export default {
       return Math.max(10, Math.ceil(max / 10) * 10)
     })
 
+    const inventoryBySku = computed(() => new Map(inventoryItems.value.map(i => [i.sku, i])))
+
     const topProducts = computed(() => {
       // Calculate top products from filtered order data
       const productMap = {}
@@ -498,7 +512,7 @@ export default {
 
             // Find matching inventory item to get full product details
             // Note: inventoryItems is also filtered by API based on: warehouse, category
-            const invItem = inventoryItems.value.find(i => i.sku === sku)
+            const invItem = inventoryBySku.value.get(sku)
 
             // Skip products that don't match current inventory filters
             // (e.g., if filtering by warehouse A, don't show products from warehouse B)
@@ -534,10 +548,11 @@ export default {
         .sort((a, b) => {
           // Sort by first order date (earliest first)
           // This ensures products first ordered in January appear before those first ordered in December
-          const dateA = new Date(a.firstOrderDate || '9999-12-31')
-          const dateB = new Date(b.firstOrderDate || '9999-12-31')
-          if (dateA.getTime() !== dateB.getTime()) {
-            return dateA.getTime() - dateB.getTime() // Earlier dates come first
+          // ISO date strings sort lexicographically, so no Date parsing is needed
+          const dateA = a.firstOrderDate || '9999-12-31'
+          const dateB = b.firstOrderDate || '9999-12-31'
+          if (dateA !== dateB) {
+            return dateA < dateB ? -1 : 1 // Earlier dates come first
           }
           // If dates are equal, sort by revenue (highest first)
           return b.revenue - a.revenue
@@ -558,26 +573,35 @@ export default {
       return allBacklogItems.value.filter(b => validSkus.has(b.item_sku))
     })
 
+    let controller = null
     const loadData = async () => {
+      // Abort the previous request so a stale response cannot overwrite newer filters
+      controller?.abort()
+      const mine = controller = new AbortController()
+      const { signal } = mine
       try {
         loading.value = true
+        error.value = null
         const filters = getCurrentFilters()
 
-        const [summaryData, ordersData, inventoryData, backlogData] = await Promise.all([
-          api.getDashboardSummary(filters),
-          api.getOrders(filters),
-          api.getInventory(filters),
-          api.getBacklog()
+        const [summaryData, ordersRes, inventoryData, backlogData] = await Promise.all([
+          api.getDashboardSummary(filters, { signal }),
+          api.getOrders(filters, { signal }),
+          api.getInventory(filters, { signal }),
+          api.getBacklog({ signal })
         ])
 
         summary.value = summaryData
-        allOrders.value = ordersData
+        allOrders.value = ordersRes
         inventoryItems.value = inventoryData
         allBacklogItems.value = backlogData
+        summaryLoaded.value = true
       } catch (err) {
-        error.value = 'Failed to load dashboard data: ' + err.message
+        if (signal.aborted || err?.code === 'ERR_CANCELED') return
+        console.error(err)
+        error.value = t('common.loadFailed', { what: t('dashboard.title') })
       } finally {
-        loading.value = false
+        if (controller === mine) loading.value = false
       }
     }
 
@@ -591,8 +615,25 @@ export default {
              statusData.value.processing + statusData.value.backordered
     })
 
+    const statusPercent = (value) => {
+      return totalOrders.value > 0 ? Math.round((value / totalOrders.value) * 100) : 0
+    }
+
+    // Text equivalent of the donut chart for screen readers
+    const statusSummaryText = computed(() => {
+      return ['delivered', 'shipped', 'processing', 'backordered']
+        .map(k => t('dashboardExtra.statusCount', {
+          label: t(`status.${k}`),
+          count: statusData.value[k],
+          percent: statusPercent(statusData.value[k])
+        }))
+        .join(', ')
+    })
+
+    const DONUT_CIRCUMFERENCE = 2 * Math.PI * 65 // r=65
+
     const getCircleSegment = (value) => {
-      return totalOrders.value > 0 ? (value / totalOrders.value) * 440 : 0
+      return totalOrders.value > 0 ? (value / totalOrders.value) * DONUT_CIRCUMFERENCE : 0
     }
 
     const getStockBadge = (level) => {
@@ -672,6 +713,8 @@ export default {
       showPOModal.value = false
     }
 
+    onBeforeUnmount(() => controller?.abort())
+
     // Watch for filter changes and reload data
     watch([selectedPeriod, selectedLocation, selectedCategory, selectedStatus], () => {
       loadData()
@@ -681,6 +724,11 @@ export default {
 
     return {
       t,
+      loadData,
+      summaryLoaded,
+      statusPercent,
+      DONUT_CIRCUMFERENCE,
+      statusSummaryText,
       loading,
       error,
       summary,
@@ -727,6 +775,38 @@ export default {
 </script>
 
 <style scoped>
+.retry-btn {
+  margin-left: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.retry-btn:focus-visible,
+.link-btn:focus-visible,
+.po-button:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -1010,7 +1090,7 @@ export default {
   justify-content: space-between;
   padding-right: 1rem;
   font-size: 0.75rem;
-  color: var(--color-faint);
+  color: #64748b;
   border-right: 1px solid var(--color-border);
 }
 
@@ -1077,7 +1157,7 @@ export default {
 .no-data {
   padding: 2rem;
   text-align: center;
-  color: var(--color-faint);
+  color: #64748b;
   font-size: 0.875rem;
 }
 
@@ -1196,7 +1276,7 @@ export default {
 
 .task-item.completed .task-text {
   text-decoration: line-through;
-  color: var(--color-faint);
+  color: #64748b;
 }
 
 .task-checkbox {

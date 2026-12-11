@@ -9,7 +9,8 @@ const translations = {
 
 // Load saved locale from localStorage, default to 'en'
 const savedLocale = localStorage.getItem('app-locale') || 'en'
-const currentLocale = ref(savedLocale)
+const currentLocale = ref(translations[savedLocale] ? savedLocale : 'en')
+document.documentElement.lang = currentLocale.value
 
 // Currency is automatically set based on locale (en -> USD, ja -> JPY)
 const currentCurrency = computed(() => {
@@ -61,8 +62,22 @@ export function useI18n() {
     if (translations[locale]) {
       currentLocale.value = locale
       localStorage.setItem('app-locale', locale)
+      document.documentElement.lang = locale
     }
   }
+
+  // BCP 47 tag for Intl / toLocale* formatting
+  const localeTag = computed(() => (currentLocale.value === 'ja' ? 'ja-JP' : 'en-US'))
+
+  // Locale-aware long date; returns the fallback for missing/invalid input
+  const formatDate = (value, fallback = 'N/A') => {
+    if (!value) return fallback
+    const date = new Date(value)
+    if (isNaN(date.getTime())) return fallback
+    return date.toLocaleDateString(localeTag.value, { year: 'numeric', month: 'long', day: 'numeric' })
+  }
+
+  const formatNumber = (n, options) => Number(n).toLocaleString(localeTag.value, options)
 
   const availableLocales = computed(() => Object.keys(translations))
 
@@ -119,6 +134,9 @@ export function useI18n() {
     setLocale,
     currentLocale: computed(() => currentLocale.value),
     currentCurrency,
+    localeTag,
+    formatDate,
+    formatNumber,
     availableLocales,
     localeName,
     translateProductName,

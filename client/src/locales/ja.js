@@ -6,6 +6,7 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    reports: 'レポート',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -111,6 +112,7 @@ export default {
     avgOrderValue: '平均注文額',
     onTimeDelivery: '定時配達',
     itemsCount: '{count}件',
+    itemsCountOne: '{count}件',
     quantity: '数量',
     table: {
       orderNumber: '注文番号',
@@ -175,6 +177,7 @@ export default {
     stableDemand: '需要安定',
     decreasingDemand: '需要減少',
     itemsCount: '{count}件',
+    itemsCountOne: '{count}件',
     more: 'さらに...',
     demandForecasts: '需要予測',
     table: {
@@ -304,11 +307,152 @@ export default {
     noTasks: 'タスクがありません。上記からタスクを追加してください！'
   },
 
+  // Shared modal dialogs (detail modals)
+  modal: {
+    close: '閉じる',
+    shortageDetails: '在庫不足の詳細',
+    costBreakdown: '{month}のコスト内訳',
+    inventoryDetails: '在庫品目の詳細',
+    productDetails: '製品の詳細',
+    sku: 'SKU',
+    units: '{count}個',
+    days: '{count}日',
+    priorityBadge: '優先度: {priority}',
+    shortageAmount: '不足数',
+    daysDelayed: '遅延日数',
+    orderId: '注文ID',
+    itemSku: '品目SKU',
+    quantityNeeded: '必要数量',
+    quantityAvailable: '利用可能数量',
+    expectedDate: '入荷予定日',
+    status: 'ステータス',
+    backordered: '入荷待ち',
+    totalCosts: '総コスト',
+    procurement: '調達',
+    operational: '運営',
+    labor: '労務',
+    overhead: '間接費',
+    percentOfTotal: '全体の{pct}%',
+    quantityOnHand: '現在庫数',
+    stockLevel: '在庫レベル',
+    vsReorderPoint: '再注文点との比較',
+    category: 'カテゴリ',
+    location: '場所',
+    reorderPoint: '再注文点',
+    unitsRemaining: '残数量',
+    shortBy: '{count}個不足',
+    unitCost: '単価',
+    totalValue: '総額',
+    warehouse: '倉庫',
+    unitsOrdered: '注文数量',
+    totalRevenue: '総売上',
+    currentStock: '現在の在庫',
+    firstOrderDate: '初回注文日',
+    stockStatus: '在庫ステータス',
+    outOfStock: '在庫切れ',
+    unknown: '不明'
+  },
+
+  // App shell
+  shell: {
+    skipToContent: 'メインコンテンツへ移動',
+    mainNav: 'メインナビゲーション',
+    openMenu: 'ナビゲーションメニューを開く',
+    closeMenu: 'ナビゲーションメニューを閉じる',
+    expandSidebar: 'サイドバーを展開',
+    collapseSidebar: 'サイドバーを折りたたむ',
+    resetFilters: 'すべてのフィルターをリセット',
+    dismiss: '閉じる',
+    tasksLoadFailed: 'タスクを読み込めませんでした。',
+    taskAddFailed: 'タスクを追加できませんでした。',
+    taskDeleteFailed: 'タスクを削除できませんでした。',
+    taskToggleFailed: 'タスクを更新できませんでした。',
+    deleteTask: 'タスクを削除'
+  },
+
+  // Purchase order modal
+  po: {
+    createTitle: '発注書を作成',
+    viewTitle: '発注書',
+    poNumber: '発注番号',
+    supplier: '仕入先',
+    quantity: '数量',
+    unitCostUsd: '単価(USD)',
+    totalCost: '合計金額',
+    expectedDelivery: '納品予定日',
+    createdDate: '作成日',
+    notes: '備考',
+    create: '発注書を作成',
+    creating: '作成中...',
+    loadFailed: '発注書を読み込めませんでした。',
+    createFailed: '発注書を作成できませんでした。もう一度お試しください。',
+    duplicate: 'この品目の発注書はすでに存在します。',
+    notFound: 'この品目の発注書はまだ作成されていません。'
+  },
+
   // Language
   language: {
     english: 'English',
     japanese: '日本語',
     selectLanguage: '言語を選択'
+  },
+
+  // Reports
+  reports: {
+    title: 'パフォーマンスレポート',
+    description: '四半期の業績指標と月次トレンドを表示します',
+    loading: 'レポートを読み込み中...',
+    quarterlyPerformance: '四半期の業績',
+    monthlyRevenueTrend: '月次売上トレンド',
+    monthOverMonth: '前月比分析',
+    quarter: '四半期',
+    totalOrders: '注文総数',
+    totalRevenue: '売上合計',
+    avgOrderValue: '平均注文額',
+    fulfillmentRate: '出荷達成率',
+    month: '月',
+    orders: '注文',
+    revenue: '売上',
+    change: '増減',
+    growthRate: '成長率',
+    totalRevenueYtd: '売上合計（年初来）',
+    avgMonthlyRevenue: '月平均売上',
+    totalOrdersYtd: '注文総数（年初来）',
+    bestQuarter: '最も業績の良い四半期',
+    notAvailable: 'N/A',
+    chartLabel: '月次売上の棒グラフ',
+    noData: '選択したフィルターに該当するレポートデータはありません。',
+    totalRevenueTotal: '総売上',
+    totalOrdersTotal: '注文総数',
+    periodChangeUnavailable: '前月が連続していないため、増減を表示できません。',
+    noPreviousMonth: '選択範囲に前月のデータがありません'
+  },
+
+  // Dashboard extras
+  dashboardExtra: {
+    createPO: '発注書を作成',
+    viewPO: '発注書を表示',
+    orderHealthSummary: '注文ステータスの内訳: {summary}',
+    statusCount: '{label}: {count}件 ({percent}%)'
+  },
+
+  // Backlog
+  backlog: {
+    title: 'バックオーダー管理',
+    description: '在庫不足の追跡と解消',
+    loading: 'バックオーダーを読み込み中...',
+    highPriority: '優先度: 高',
+    mediumPriority: '優先度: 中',
+    lowPriority: '優先度: 低',
+    totalItems: 'バックオーダー総数',
+    itemsTitle: 'バックオーダー一覧',
+    noItems: 'バックオーダーはありません - すべての注文を出荷できます'
+  },
+
+  // Transaction details
+  transactionDetail: {
+    title: '取引の詳細',
+    dismiss: '閉じる'
   },
 
   // Common
@@ -323,7 +467,11 @@ export default {
     search: '検索',
     filter: 'フィルター',
     export: 'エクスポート',
-    items: '件'
+    items: '件',
+    retry: '再試行',
+    actions: '操作',
+    loadFailed: '{what}の読み込みに失敗しました。もう一度お試しください。',
+    chartValues: 'グラフの値'
   },
 
   // Product Names

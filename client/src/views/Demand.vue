@@ -5,8 +5,11 @@
       <p>{{ t('demand.description') }}</p>
     </div>
 
-    <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
-    <div v-else-if="error" class="error">{{ error }}</div>
+    <div v-if="error" class="error" role="alert">
+      {{ error }}
+      <button type="button" class="retry-btn" @click="loadForecasts">{{ t('common.retry') }}</button>
+    </div>
+    <div v-if="loading && !allForecasts.length" class="loading">{{ t('common.loading') }}</div>
     <div v-else>
       <div class="demand-trend-cards">
         <div class="trend-card increasing-card">
@@ -14,13 +17,13 @@
             <div class="trend-icon">↑</div>
             <div>
               <div class="trend-label">{{ t('demand.increasingDemand') }}</div>
-              <div class="trend-count">{{ t('demand.itemsCount', { count: getForecastsByTrend('increasing').length }) }}</div>
+              <div class="trend-count">{{ itemsLabel(getForecastsByTrend('increasing').length) }}</div>
             </div>
           </div>
           <div class="trend-items">
             <div v-for="item in getForecastsByTrend('increasing').slice(0, 5)" :key="item.id" class="trend-item">
               <span class="item-name">{{ item.item_name }}</span>
-              <span class="item-change">+{{ getChangePercent(item) }}%</span>
+              <span class="item-change">{{ getChangePercent(item) }}%</span>
             </div>
             <div v-if="getForecastsByTrend('increasing').length > 5" class="more-items">
               +{{ getForecastsByTrend('increasing').length - 5 }} {{ t('demand.more') }}
@@ -33,7 +36,7 @@
             <div class="trend-icon">→</div>
             <div>
               <div class="trend-label">{{ t('demand.stableDemand') }}</div>
-              <div class="trend-count">{{ t('demand.itemsCount', { count: getForecastsByTrend('stable').length }) }}</div>
+              <div class="trend-count">{{ itemsLabel(getForecastsByTrend('stable').length) }}</div>
             </div>
           </div>
           <div class="trend-items">
@@ -52,7 +55,7 @@
             <div class="trend-icon">↓</div>
             <div>
               <div class="trend-label">{{ t('demand.decreasingDemand') }}</div>
-              <div class="trend-count">{{ t('demand.itemsCount', { count: getForecastsByTrend('decreasing').length }) }}</div>
+              <div class="trend-count">{{ itemsLabel(getForecastsByTrend('decreasing').length) }}</div>
             </div>
           </div>
           <div class="trend-items">
@@ -111,7 +114,7 @@
 </template>
 
 <script>
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
@@ -139,27 +142,37 @@ export default {
       return allForecasts.value.filter(f => validSkus.has(f.item_sku))
     })
 
+    let controller = null
     const loadForecasts = async () => {
+      // Abort the previous request so a stale response cannot overwrite newer filters
+      controller?.abort()
+      const mine = controller = new AbortController()
+      const { signal } = mine
       try {
         loading.value = true
+        error.value = null
         const filters = getCurrentFilters()
 
         const [forecastsData, inventoryData] = await Promise.all([
-          api.getDemandForecasts(),
+          api.getDemandForecasts({ signal }),
           api.getInventory({
             warehouse: filters.warehouse,
             category: filters.category
-          })
+          }, { signal })
         ])
 
         allForecasts.value = forecastsData
         inventoryItems.value = inventoryData
       } catch (err) {
-        error.value = 'Failed to load demand forecasts: ' + err.message
+        if (signal.aborted || err?.code === 'ERR_CANCELED') return
+        console.error(err)
+        error.value = t('common.loadFailed', { what: t('demand.title') })
       } finally {
-        loading.value = false
+        if (controller === mine) loading.value = false
       }
     }
+
+    onBeforeUnmount(() => controller?.abort())
 
     // Watch for filter changes and reload data
     watch([selectedLocation, selectedCategory], () => {
@@ -169,6 +182,8 @@ export default {
     const getForecastsByTrend = (trend) => {
       return forecasts.value.filter(f => f.trend === trend)
     }
+
+    const itemsLabel = (count) => t(count === 1 ? 'demand.itemsCountOne' : 'demand.itemsCount', { count })
 
     const getChangePercent = (forecast) => {
       const change = ((forecast.forecasted_demand - forecast.current_demand) / forecast.current_demand * 100).toFixed(1)
@@ -211,11 +226,14 @@ export default {
 
     return {
       t,
+      loadForecasts,
+      allForecasts,
       loading,
       error,
       forecasts,
       getForecastsByTrend,
       getChangePercent,
+      itemsLabel,
       getChangeColor,
       translatePeriod
     }
@@ -224,6 +242,22 @@ export default {
 </script>
 
 <style scoped>
+.retry-btn {
+  margin-left: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.retry-btn:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
 .demand-trend-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));

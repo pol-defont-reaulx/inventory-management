@@ -1,12 +1,12 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen" class="modal-overlay" @click="close">
-        <div class="modal-container tasks-modal-container" @click.stop>
+      <div v-if="isOpen" class="modal-overlay" @mousedown.self="close">
+        <div ref="dialogRef" class="modal-container tasks-modal-container" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
           <div class="modal-header">
-            <h3 class="modal-title">{{ t('tasks.title') }}</h3>
-            <button class="close-button" @click="close">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <h3 :id="titleId" class="modal-title">{{ t('tasks.title') }}</h3>
+            <button type="button" class="close-button" :aria-label="t('modal.close')" @click="close">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
                 <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
             </button>
@@ -24,7 +24,7 @@
                     type="text"
                     :placeholder="t('tasks.taskTitlePlaceholder')"
                     class="task-input"
-                    @keyup.enter="handleAddTask"
+                    @keydown.enter="(e) => !e.isComposing && handleAddTask()"
                   />
                 </div>
               </div>
@@ -54,7 +54,7 @@
                 </div>
 
                 <div class="form-group-btn">
-                  <button @click="handleAddTask" class="task-add-btn" :disabled="!newTask.title.trim() || !newTask.dueDate">
+                  <button type="button" @click="handleAddTask" class="task-add-btn" :disabled="!newTask.title.trim() || !newTask.dueDate">
                     {{ t('tasks.addTask') }}
                   </button>
                 </div>
@@ -82,11 +82,12 @@
                       :checked="task.status === 'completed'"
                       @change="$emit('toggle-task', task.id)"
                       class="task-checkbox"
+                      :id="`task-check-${task.id}`"
                     />
-                    <span class="task-title" @click="$emit('toggle-task', task.id)">{{ task.title }}</span>
+                    <label class="task-title" :for="`task-check-${task.id}`">{{ task.title }}</label>
                   </div>
-                  <button @click="$emit('delete-task', task.id)" class="task-delete-btn" title="Delete task">
-                    ×
+                  <button type="button" @click="$emit('delete-task', task.id)" class="task-delete-btn" :title="t('shell.deleteTask')" :aria-label="t('shell.deleteTask') + ': ' + task.title">
+                    <span aria-hidden="true">×</span>
                   </button>
                 </div>
 
@@ -110,7 +111,7 @@
           </div>
 
           <div class="modal-footer">
-            <button class="btn-secondary" @click="close">{{ t('profileDetails.close') }}</button>
+            <button type="button" class="btn-secondary" @click="close">{{ t('profileDetails.close') }}</button>
           </div>
         </div>
       </div>
@@ -121,6 +122,7 @@
 <script>
 import { ref, computed } from 'vue'
 import { useI18n } from '../composables/useI18n'
+import { useModalA11y } from '../composables/useModalA11y'
 
 export default {
   name: 'TasksModal',
@@ -151,6 +153,7 @@ export default {
     const close = () => {
       emit('close')
     }
+    const { dialogRef, titleId } = useModalA11y(close)
 
     const handleAddTask = () => {
       if (newTask.value.title.trim() && newTask.value.dueDate) {
@@ -231,6 +234,8 @@ export default {
 
     return {
       t,
+      dialogRef,
+      titleId,
       newTask,
       sortedTasks,
       close,
@@ -385,10 +390,11 @@ label {
   font-family: inherit;
 }
 
-.task-input:focus,
-.task-select:focus {
-  outline: none;
-  border-color: #667eea;
+.task-input:focus-visible,
+.task-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-color: var(--color-primary);
 }
 
 .task-select {
@@ -502,7 +508,7 @@ label {
 
 .task-item.completed .task-title {
   text-decoration: line-through;
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .task-delete-btn {
@@ -567,7 +573,7 @@ label {
 }
 
 .task-due-date svg {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .status-badge {

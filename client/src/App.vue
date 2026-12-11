@@ -1,11 +1,21 @@
 <template>
   <div class="app">
-    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+    <a href="#main-content" class="skip-link">{{ t('shell.skipToContent') }}</a>
+    <div v-if="isNarrow && mobileNavOpen" class="sidebar-backdrop" @click="mobileNavOpen = false"></div>
+    <aside
+      id="sidebar"
+      class="sidebar"
+      :class="{ collapsed: sidebarCollapsed, 'mobile-open': isNarrow && mobileNavOpen }"
+      :inert="isNarrow && !mobileNavOpen ? '' : null"
+      :role="isNarrow && mobileNavOpen ? 'dialog' : null"
+      :aria-modal="isNarrow && mobileNavOpen ? 'true' : null"
+      :aria-label="isNarrow && mobileNavOpen ? t('shell.mainNav') : null"
+    >
       <div class="logo">
         <h1>{{ t('nav.companyName') }}</h1>
         <span class="subtitle">{{ t('nav.subtitle') }}</span>
       </div>
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" :aria-label="t('shell.mainNav')" @click="mobileNavOpen = false">
         <router-link to="/" :class="{ active: $route.path === '/' }" :title="sidebarCollapsed ? t('nav.overview') : null">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
           <span class="nav-label">{{ t('nav.overview') }}</span>
@@ -26,16 +36,18 @@
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
           <span class="nav-label">{{ t('nav.demandForecast') }}</span>
         </router-link>
-        <router-link to="/reports" :class="{ active: $route.path === '/reports' }" :title="sidebarCollapsed ? 'Reports' : null">
+        <router-link to="/reports" :class="{ active: $route.path === '/reports' }" :title="sidebarCollapsed ? t('nav.reports') : null">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a1 1 0 00-1 1v16a1 1 0 001 1h10a1 1 0 001-1V7l-4-4z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>
-          <span class="nav-label">Reports</span>
+          <span class="nav-label">{{ t('nav.reports') }}</span>
         </router-link>
       </nav>
       <button
         v-if="!isNarrow"
         class="sidebar-toggle"
         type="button"
-        :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        :aria-label="sidebarCollapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')"
+        :aria-expanded="!sidebarCollapsed"
+        aria-controls="sidebar"
         @click="toggleSidebar"
       >
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -45,8 +57,20 @@
       </button>
     </aside>
 
-    <div class="content-column">
+    <div class="content-column" :inert="isNarrow && mobileNavOpen ? '' : null">
       <header class="top-bar">
+        <button
+          v-if="isNarrow"
+          class="mobile-nav-toggle"
+          type="button"
+          :aria-label="mobileNavOpen ? t('shell.closeMenu') : t('shell.openMenu')"
+          :aria-expanded="mobileNavOpen"
+          aria-controls="sidebar"
+          ref="menuButton"
+          @click="mobileNavOpen = !mobileNavOpen"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
         <FilterBar />
         <LanguageSwitcher />
         <ProfileMenu
@@ -54,9 +78,16 @@
           @show-tasks="showTasks = true"
         />
       </header>
-      <main class="main-content">
+      <main id="main-content" class="main-content" tabindex="-1">
         <router-view />
       </main>
+    </div>
+
+    <div v-if="notice" class="toast" role="alert">
+      <span>{{ notice }}</span>
+      <button type="button" class="toast-close" :aria-label="t('shell.dismiss')" @click="notice = ''">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
     </div>
 
     <ProfileDetailsModal
@@ -76,7 +107,7 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted, computed } from 'vue'
 import { api } from './api'
 import { useAuth } from './composables/useAuth'
 import { useI18n } from './composables/useI18n'
@@ -96,19 +127,40 @@ export default {
     LanguageSwitcher
   },
   setup() {
-    const { currentUser } = useAuth()
+    const { currentUser, isMockTask, toggleMockTask, deleteMockTask } = useAuth()
     const { t } = useI18n()
     const showProfileDetails = ref(false)
     const showTasks = ref(false)
     const apiTasks = ref([])
 
-    // Sidebar collapse: manual toggle, forced collapsed below 900px
+    // Sidebar: manual collapse on desktop; below 900px it is an off-canvas drawer opened from the top bar
     const collapsed = ref(false)
+    const mobileNavOpen = ref(false)
+    const menuButton = ref(null)
     const narrowQuery = window.matchMedia('(max-width: 900px)')
     const isNarrow = ref(narrowQuery.matches)
-    const onNarrowChange = (e) => { isNarrow.value = e.matches }
+    const onNarrowChange = (e) => { isNarrow.value = e.matches; mobileNavOpen.value = false }
     const toggleSidebar = () => { collapsed.value = !collapsed.value }
-    const sidebarCollapsed = computed(() => collapsed.value || isNarrow.value)
+    const sidebarCollapsed = computed(() => !isNarrow.value && collapsed.value)
+    const onEscape = (e) => { if (e.key === 'Escape' && mobileNavOpen.value) mobileNavOpen.value = false }
+    // Drawer focus management: into the first link on open, back to the hamburger on close
+    watch(mobileNavOpen, async (open) => {
+      await nextTick()
+      if (open) document.querySelector('#sidebar .sidebar-nav a')?.focus()
+      else menuButton.value?.focus()
+    })
+    document.addEventListener('keydown', onEscape)
+    onUnmounted(() => document.removeEventListener('keydown', onEscape))
+
+    // User-visible failure feedback (role="alert" toast), auto-dismissed
+    const notice = ref('')
+    let noticeTimer = null
+    const notify = (key) => {
+      notice.value = t(key)
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => { notice.value = '' }, 6000)
+    }
+    onUnmounted(() => clearTimeout(noticeTimer))
     narrowQuery.addEventListener('change', onNarrowChange)
     onUnmounted(() => narrowQuery.removeEventListener('change', onNarrowChange))
 
@@ -122,6 +174,7 @@ export default {
         apiTasks.value = await api.getTasks()
       } catch (err) {
         console.error('Failed to load tasks:', err)
+        notify('shell.tasksLoadFailed')
       }
     }
 
@@ -132,20 +185,14 @@ export default {
         apiTasks.value.unshift(newTask)
       } catch (err) {
         console.error('Failed to add task:', err)
+        notify('shell.taskAddFailed')
       }
     }
 
     const deleteTask = async (taskId) => {
       try {
-        // Check if it's a mock task (from currentUser)
-        const isMockTask = currentUser.value.tasks.some(t => t.id === taskId)
-
-        if (isMockTask) {
-          // Remove from mock tasks
-          const index = currentUser.value.tasks.findIndex(t => t.id === taskId)
-          if (index !== -1) {
-            currentUser.value.tasks.splice(index, 1)
-          }
+        if (isMockTask(taskId)) {
+          deleteMockTask(taskId)
         } else {
           // Remove from API tasks
           await api.deleteTask(taskId)
@@ -153,17 +200,14 @@ export default {
         }
       } catch (err) {
         console.error('Failed to delete task:', err)
+        notify('shell.taskDeleteFailed')
       }
     }
 
     const toggleTask = async (taskId) => {
       try {
-        // Check if it's a mock task (from currentUser)
-        const mockTask = currentUser.value.tasks.find(t => t.id === taskId)
-
-        if (mockTask) {
-          // Toggle mock task status
-          mockTask.status = mockTask.status === 'pending' ? 'completed' : 'pending'
+        if (isMockTask(taskId)) {
+          toggleMockTask(taskId)
         } else {
           // Toggle API task
           const updatedTask = await api.toggleTask(taskId)
@@ -174,6 +218,7 @@ export default {
         }
       } catch (err) {
         console.error('Failed to toggle task:', err)
+        notify('shell.taskToggleFailed')
       }
     }
 
@@ -183,6 +228,9 @@ export default {
       t,
       sidebarCollapsed,
       isNarrow,
+      mobileNavOpen,
+      menuButton,
+      notice,
       toggleSidebar,
       showProfileDetails,
       showTasks,
@@ -202,7 +250,7 @@ export default {
   --color-text-soft: #334155;
   --color-text-mid: #475569;
   --color-muted: #64748b;
-  --color-faint: #94a3b8;
+  --color-faint: #64748b; /* was #94a3b8, which fails AA contrast as text on white */
   --color-border: #e2e8f0;
   --color-border-strong: #cbd5e1;
   --color-hairline: #f1f5f9;
@@ -422,6 +470,77 @@ body {
   padding: var(--space-6);
 }
 
+/* Visible keyboard focus everywhere unless a component defines its own */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: -48px;
+  z-index: 3000;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-heading);
+  color: #ffffff;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+}
+
+.mobile-nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  z-index: 150;
+}
+
+.toast {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(420px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-danger-soft);
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  font-size: 0.875rem;
+}
+
+.toast-close {
+  display: flex;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: var(--space-1);
+  border-radius: 4px;
+}
+
 @media (max-width: 900px) {
   .top-bar {
     padding: var(--space-2) var(--space-4);
@@ -430,6 +549,64 @@ body {
 
   .main-content {
     padding: var(--space-4);
+  }
+
+  /* Off-canvas drawer; labels shown when open */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 200;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease; /* closed drawer is made unreachable via the inert attribute, not visibility */
+  }
+
+  .sidebar.mobile-open {
+    transform: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .top-bar {
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .mobile-nav-toggle {
+    margin-right: auto;
+  }
+
+  .top-bar .filters-bar {
+    order: 4;
+    flex-basis: 100%;
+  }
+
+  .top-bar .filters-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .top-bar .filter-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .top-bar .filter-select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .top-bar .language-label,
+  .top-bar .profile-name {
+    display: none;
+  }
+
+  .toast {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
   }
 }
 
