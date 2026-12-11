@@ -1,46 +1,34 @@
-# Plan: Low Stock Filter for Inventory
-Situation: feature
-Request: Add a "low stock" filter: the API endpoint listing inventory items must accept an optional `low_stock=true` query parameter returning only items whose quantity is at or below their reorder threshold (define a sensible threshold field if none exists, with fictitious data), and the inventory page in the UI must get a "Low stock only" toggle using it. Open a pull request when done.
+# Plan: Enforce low-stock-only filtering in Inventory.vue computed items
+Situation: bugfix
+Request: The low stock only filter in inventory page is not filtering low stocks items ("when I toggle the filter, the adequate and in stock are still visible")
 
 ## Context
-- `server/main.py` defines `InventoryItem` with `quantity_on_hand: int` and `reorder_point: int`, and `GET /api/inventory` currently accepts `warehouse` and `category` query parameters.
-- `server/data/inventory.json` already contains 32 fictitious inventory items with `quantity_on_hand` and `reorder_point` (4 items are at or below `reorder_point`).
-- `client/src/api.js` implements `api.getInventory(filters)` and `client/src/views/Inventory.vue` renders the inventory table with search and global `warehouse`/`category` filters.
-- `client/src/locales/en.js` and `client/src/locales/ja.js` provide UI translations.
+- `server/main.py` (`GET /api/inventory?low_stock=true`) already filters `quantity_on_hand <= reorder_point` and returns 4 low-stock items out of 32.
+- `client/src/views/Inventory.vue` (`filteredItems` computed property, lines 143-161) filters `items.value` by `searchQuery` and sorts by `STATUS_ORDER`, but does not filter by `lowStockOnly.value` on the client side. If the API response contains non-low-stock items (e.g., stale/unfiltered response or race condition), `Adequate` and `In Stock` rows remain visible when `lowStockOnly` is toggled on.
+
+## Root cause
+`filteredItems` in `client/src/views/Inventory.vue` relies solely on the backend response for `lowStockOnly` and does not filter out `adequate` and `inStock` items when `lowStockOnly.value` is `true`.
 
 ## Acceptance criteria
-- CA1 (API happy path): `GET /api/inventory?low_stock=true` returns HTTP 200 and only inventory items where `quantity_on_hand <= reorder_point`.
-- CA2 (API default & false): `GET /api/inventory` and `GET /api/inventory?low_stock=false` return HTTP 200 with all inventory items (unfiltered by stock level).
-- CA3 (API boundary equality): An item with `quantity_on_hand == reorder_point` is included when `low_stock=true`.
-- CA4 (API combined filters): `GET /api/inventory?low_stock=true&warehouse=Tokyo&category=Actuators` returns HTTP 200 with only items matching all three criteria.
-- CA5 (API invalid value): `GET /api/inventory?low_stock=invalid` returns HTTP 422 (FastAPI boolean validation error).
-- CA6 (UI toggle): On the Inventory page, a "Low stock only" toggle is visible; enabling it triggers `GET /api/inventory?low_stock=true` and displays only low-stock items (matching `quantity_on_hand <= reorder_point`), and disabling it restores all items.
+- CA1: When `lowStockOnly` is toggled ON on the Inventory page, `filteredItems` excludes all items whose stock status is `adequate` or `inStock`, even if `items.value` contains mixed statuses (no `Adequate` or `In Stock` badges visible).
+- CA2: When `lowStockOnly` is toggled OFF, all items returned by the API (including `Low Stock`, `Adequate`, and `In Stock`) are displayed, and search/warehouse/category filters continue to work as before.
 
 ## Out of scope
-- Adding `low_stock` query parameter to `/api/orders` or `/api/dashboard/summary`.
-- Modifying `server/data/inventory.json` schema (existing `reorder_point` field already serves as the reorder threshold).
+- Changing the definition of low stock (`quantity_on_hand <= reorder_point`).
+- Modifying backend `/api/inventory` filtering logic (already tested and passing).
 
 ## Design / files to touch
-- `server/main.py`: Add `low_stock: Optional[bool] = None` parameter to `get_inventory()` and filter `quantity_on_hand <= reorder_point` when `low_stock` is `True`.
-- `tests/backend/test_inventory.py`: Add API tests covering CA1–CA5.
-- `client/src/api.js`: Pass `low_stock=true` query param in `api.getInventory(filters)` when `filters.low_stock` is truthy.
-- `client/src/views/Inventory.vue`: Add `lowStockOnly` ref, "Low stock only" toggle control in `.card-header`, and watch `lowStockOnly` to reload inventory via `api.getInventory`.
-- `client/src/locales/en.js`, `client/src/locales/ja.js`: Add `inventory.lowStockOnly` translation key.
-- `README.md`: Document `low_stock` query param on `GET /api/inventory` if appropriate.
+- `client/src/views/Inventory.vue`: In `filteredItems` computed property, filter by `getStockStatusKey(item) === 'lowStock'` when `lowStockOnly.value` is true.
+- `.agent/e2e/low-stock-filter.mjs`: Playwright E2E scenario covering CA1 and CA2 (including mixed-status response regression check).
 
 ## Test plan
 | CA | Test (file::name) | Level (unit/API/e2e) |
 |---|---|---|
-| CA1 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_true` | API |
-| CA2 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_false` | API |
-| CA3 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_boundary_equal` | API |
-| CA4 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_combined_filters` | API |
-| CA5 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_invalid_value` | API |
-| CA6 | `/tmp/e2e-low-stock.mjs` (Playwright against `http://localhost:3000`) | e2e |
+| CA1 | `.agent/e2e/low-stock-filter.mjs` (toggle ON with real API & mixed-status API response) | e2e |
+| CA2 | `.agent/e2e/low-stock-filter.mjs` (toggle OFF restores all items) | e2e |
+| CA1/CA2 | `tests/backend/test_inventory.py::TestInventoryEndpoints::test_get_inventory_low_stock_*` | API |
 
-## E2E needed?
-yes (client/ changes) — scenario: Open `http://localhost:3000`, navigate to Inventory view, verify initial SKU count > low-stock count, toggle "Low stock only" on, verify network request includes `low_stock=true` and only low-stock rows are shown, capture screenshot, toggle off and verify full list returns.
+## E2E needed? yes (client/ changes) — scenario: Navigate to `/inventory`, toggle "Low stock only" ON, verify only `Low Stock` items are visible (both against real API and against a mixed-status response), toggle OFF and verify all 32 items return.
 
 ## Risks and assumptions
-- Assumption: `reorder_point` in `server/data/inventory.json` is the intended reorder threshold field, and `quantity_on_hand <= reorder_point` ("at or below") is consistent with the existing `get_dashboard_summary` and `Inventory.vue` `lowStock` status logic.
-- Assumption: Sending `low_stock=true` only when toggled on (and omitting when off) keeps existing callers backward-compatible.
+- Assumes `getStockStatusKey(item) === 'lowStock'` (`quantity_on_hand <= reorder_point`) matches the backend `low_stock=true` definition.
