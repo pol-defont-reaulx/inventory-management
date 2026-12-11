@@ -134,10 +134,13 @@ def get_inventory(
     """Get all inventory items with optional filtering"""
     filtered = apply_filters(inventory_items, warehouse, category)
     if low_stock:
-        filtered = [
-            item for item in filtered
-            if item["quantity_on_hand"] <= item["reorder_point"]
-        ]
+        filtered = sorted(
+            (
+                item for item in filtered
+                if item["quantity_on_hand"] <= item["reorder_point"]
+            ),
+            key=lambda item: item["quantity_on_hand"],
+        )
     return filtered
 
 @app.get("/api/inventory/{item_id}", response_model=InventoryItem)
